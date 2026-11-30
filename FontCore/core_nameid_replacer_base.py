@@ -562,7 +562,7 @@ def clean_variable_family_name(family: str) -> str:
     """Remove variable font tokens from family name.
 
     Useful when treating a VF like a static font for naming purposes.
-    Example: "Roboto Variable" → "Roboto"
+    Example: "Widget Variable" → "Widget"
 
     Wraps core_name_policies.strip_variable_tokens()
     """
