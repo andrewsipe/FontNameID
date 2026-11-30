@@ -1,10 +1,12 @@
 # FontNameID
 
-**Version 0.7.1**
+**Version 0.13.0**
 
 Replace, audit and batch-edit the name-table (nameID) records of font files: copyright, family and style names, version, PostScript name, vendor and license text.
 
-Typical pipeline: clean filenames ([Filename_Tools](https://github.com/andrewsipe/Filename_Tools)) → **fontnameid** → structural tidy ([FontFixer](https://github.com/andrewsipe/FontFixer)) → metrics ([ebrium](https://github.com/andrewsipe/ebrium)).
+Typical pipeline: clean filenames ([Filename_Tools](https://github.com/andrewsipe/Filename_Tools)) → **fontnameid** → structural tidy ([FontFixer](https://github.com/andrewsipe/FontFixer)) → metrics ([ebrium](https://github.com/andrewsipe/ebrium)). The full order is on FontCore's [run order](https://andrewsipe.github.io/FontCore/run-order.html) page.
+
+Docs: <https://andrewsipe.github.io/FontNameID/>
 
 ## Install
 

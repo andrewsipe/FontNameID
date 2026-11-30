@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Names from filenames · FontNameID</title>
+  <meta name="description" content="What fontnameid -fp builds from a filename." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">FontNameID <span>docs</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="commands.html">Commands</a>
+        <a href="from-filenames.html" aria-current="page">Names from filenames</a>
+        <a href="replace.html">Find and replace</a>
+      </nav>
+      <a class="github-link" href="https://github.com/andrewsipe/FontNameID">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <p class="meta">How it works</p>
+    <h1>Names from filenames</h1>
+    <p class="lede">
+      With <code>-fp</code>, fontnameid reads each font's filename and builds the family, style, full and typographic names from it.
+      Nothing in the old name records is kept, so running it twice gives the same names.
+    </p>
+
+    <div class="callout">
+      <strong>The filename comes first.</strong> Tidy filenames before running <code>-fp</code> (<code>filenametools</code> for static fonts,
+      <code>fontrenamer --variable-only</code> for variable fonts). A filename with no hyphen has no style to read and is skipped.
+    </div>
+
+    <h2>Static fonts</h2>
+    <table>
+      <thead><tr><th>Filename</th><th>Family (ID 1)</th><th>Style (ID 2)</th><th>Full name (ID 4)</th><th>Typographic style (ID 17)</th></tr></thead>
+      <tbody>
+        <tr><td><code>Probe-Regular</code></td><td>Probe</td><td>Regular</td><td>Probe Regular</td><td>Regular</td></tr>
+        <tr><td><code>Probe-BoldItalic</code></td><td>Probe</td><td>Bold Italic</td><td>Probe Bold Italic</td><td>Bold Italic</td></tr>
+        <tr><td><code>Probe-Semibold</code></td><td>Probe Semibold</td><td>Regular</td><td>Probe Semibold</td><td>Semibold</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Variable fonts</h2>
+    <table>
+      <thead><tr><th>Filename</th><th>Family (ID 1)</th><th>Typographic family (ID 16)</th><th>Typographic style (ID 17)</th></tr></thead>
+      <tbody>
+        <tr><td><code>Probe-Variable</code></td><td>Probe Variable</td><td>Probe Variable</td><td>Upright Italic</td></tr>
+        <tr><td><code>Probe-VariableItalic</code></td><td>Probe Variable</td><td>Probe Variable</td><td>Italic</td></tr>
+        <tr><td><code>Probe-WidthVariableUpright</code></td><td>Probe Variable Width</td><td>Probe Variable</td><td>Width Upright</td></tr>
+      </tbody>
+    </table>
+    <p>“Upright Italic” means the slope is free: the one file holds both.</p>
+
+    <h2>How the words are read</h2>
+    <ul>
+      <li>Words break at a capital, a space, an underscore and a period: <code>Lto.UnicoreLab</code> becomes “Lto Unicore Lab”.</li>
+      <li>A width or optical-size word is split off only where a new word starts, so <code>Mix</code> and <code>Teletext</code> stay whole.</li>
+      <li>The style name (ID 2) comes from the style words first, then the font's flags.</li>
+    </ul>
+
+    <h2>What a filename can't hold</h2>
+    <p>Filenames are plain ASCII, so accents never come through, and some names split where the designer joined them (“Jet Brains”). Put those back with <a href="replace.html">find and replace</a> after every <code>-fp</code> pass.</p>
+    <p>The full rules are on FontCore's <a href="https://andrewsipe.github.io/FontCore/naming-rules.html">naming rules</a> page.</p>
+  </main>
+
+  <footer class="site-footer">
+    <a href="https://github.com/andrewsipe/FontNameID">andrewsipe/FontNameID</a>
+    · static Pages site from the <code>docs/</code> folder on <code>main</code>
+  </footer>
+</body>
+</html>

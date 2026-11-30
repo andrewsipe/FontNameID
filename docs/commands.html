@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Commands · FontNameID</title>
+  <meta name="description" content="Every fontnameid command, with the batch presets." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">FontNameID <span>docs</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="commands.html" aria-current="page">Commands</a>
+        <a href="from-filenames.html">Names from filenames</a>
+        <a href="replace.html">Find and replace</a>
+      </nav>
+      <a class="github-link" href="https://github.com/andrewsipe/FontNameID">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <p class="meta">Reference</p>
+    <h1>Commands</h1>
+    <p class="lede">Every command takes font files or folders. Add <code>-r</code> to include subfolders and <code>-n</code> to preview. Run <code>fontnameid &lt;command&gt; -h</code> for the full options.</p>
+
+    <h2>One ID at a time</h2>
+    <p><code>fontnameid &lt;id&gt;</code> sets one name record across your fonts. IDs 0 to 14, 16 and 17 are supported.</p>
+    <pre><code>fontnameid 8 -man "Acme Type" fonts/      # manufacturer (nameID 8)
+fontnameid 1 -fp fonts/                    # family name from each filename</code></pre>
+
+    <h2>batch</h2>
+    <p>Runs several IDs in one pass. Each option goes to the IDs that use it.</p>
+    <pre><code>fontnameid batch --ids 1,4,16,17 -fp -r fonts/
+fontnameid batch NamesClean -fp -y -r fonts/</code></pre>
+    <table>
+      <thead><tr><th>Preset</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>Names</code></td><td>IDs 1 to 6, 16 and 17, with names from the filenames (<code>-fp</code>).</td></tr>
+        <tr><td><code>NamesClean</code></td><td>The same, after removing Mac name records and the FontSquirrel records (IDs 200 to 203 and 55555).</td></tr>
+        <tr><td><code>Variable</code></td><td>IDs 1, 4, 16 and 17 from the filenames.</td></tr>
+        <tr><td><code>Core</code></td><td>IDs 1, 4 and 6.</td></tr>
+        <tr><td><code>Clean</code></td><td>Removes Mac and FontSquirrel records only.</td></tr>
+        <tr><td><code>LegalClean</code></td><td>Removes the license records (IDs 13 and 14).</td></tr>
+      </tbody>
+    </table>
+
+    <h2>audit</h2>
+    <p>Checks each font's name records against what its filename implies and against known mislabels. It changes nothing; <code>--collect DIR</code> copies the fonts that fail into a folder.</p>
+    <pre><code>fontnameid audit -r --expect-fp fonts/</code></pre>
+
+    <h2>delete</h2>
+    <p>Removes name records: by ID (<code>--ids</code>), all Mac records (<code>-dmr</code>), the FontSquirrel records (<code>-fs</code>), or everything except the Windows English records (<code>-kwe</code>).</p>
+
+    <h2>replace</h2>
+    <p>Finds and replaces text in name records. See <a href="replace.html">Find and replace</a>.</p>
+
+    <h2>catalog</h2>
+    <p>Applies family metadata from a typographer.com catalog. The README has the full workflow.</p>
+  </main>
+
+  <footer class="site-footer">
+    <a href="https://github.com/andrewsipe/FontNameID">andrewsipe/FontNameID</a>
+    · static Pages site from the <code>docs/</code> folder on <code>main</code>
+  </footer>
+</body>
+</html>

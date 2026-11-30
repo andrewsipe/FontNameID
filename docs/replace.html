@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Find and replace · FontNameID</title>
+  <meta name="description" content="Put back accents and joined words with fontnameid replace." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">FontNameID <span>docs</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="commands.html">Commands</a>
+        <a href="from-filenames.html">Names from filenames</a>
+        <a href="replace.html" aria-current="page">Find and replace</a>
+      </nav>
+      <a class="github-link" href="https://github.com/andrewsipe/FontNameID">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <p class="meta">Recipe</p>
+    <h1>Find and replace</h1>
+    <p class="lede"><code>fontnameid replace</code> changes text inside name records. Pairs of <code>-F</code> (find) and <code>-R</code> (replace) run in the order you give them.</p>
+
+    <pre><code>fontnameid replace -n -r --ids 1,4,16 fonts/ \
+  -F "Apercu" -R "Aperçu" \
+  -F "Jet Brains" -R "JetBrains"</code></pre>
+
+    <div class="callout warn">
+      <strong>Plain text, not whole words.</strong> A find matches anywhere, inside longer words too, and is case-sensitive unless you add <code>-i</code>.
+      Make each find specific enough (“Cafe Romantique”, not “Cafe”), and preview with <code>-n</code> first.
+    </div>
+
+    <h2>Keep a list</h2>
+    <p>
+      Every <code>fontnameid batch … -fp</code> pass rebuilds the names from the filenames and drops what you fixed by hand.
+      Keep your pairs in a script and run it straight after each <code>-fp</code> pass.
+    </p>
+
+    <h2>Options</h2>
+    <table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>--ids</code></td><td>Limit the change to these name IDs.</td></tr>
+        <tr><td><code>-i</code></td><td>Ignore case.</td></tr>
+        <tr><td><code>-re</code></td><td>Treat the find text as a regular expression.</td></tr>
+        <tr><td><code>-o DIR</code></td><td>Write changed fonts to DIR instead of the originals.</td></tr>
+        <tr><td><code>-l</code></td><td>List every name record, to see what to find.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Presets</h2>
+    <p>Name one after the path: <code>Spaces</code> (double spaces to single), <code>TrailingSpaces</code>, <code>RemoveModifierSpaces</code>, and <code>3D</code> (joins “3 D”).</p>
+  </main>
+
+  <footer class="site-footer">
+    <a href="https://github.com/andrewsipe/FontNameID">andrewsipe/FontNameID</a>
+    · static Pages site from the <code>docs/</code> folder on <code>main</code>
+  </footer>
+</body>
+</html>
