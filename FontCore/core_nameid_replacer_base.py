@@ -25,9 +25,7 @@ from FontCore.core_error_handling import (
     ErrorInfo,
 )
 from FontCore.core_variable_filename_parser import (
-    filename_has_variable_marker,
     format_variable_filename,
-    variable_slots_from_path,
 )
 from FontCore.core_filename_parts_parser import parse_filename, weight_override_note_silenced
 from FontCore.core_font_style_dictionaries import ITALIC_LIKE_SLOPE_TERMS, unknown_weight_candidates
@@ -591,7 +589,6 @@ def resolve_run_slope_decisions(font_files: list) -> tuple[dict, int, int]:
 
 def variable_house_stem(filepath: str) -> Optional[str]:
     """The house-form filename stem for a variable font (what ID6 and ID3 should carry, and what fontrenamer writes), else None."""
-    from FontCore.core_variable_filename_parser import format_variable_filename
 
     slots = resolve_variable_slots_for_replacer(filepath)
     return format_variable_filename(slots) if slots is not None else None
