@@ -2,8 +2,10 @@
 """
 Remove name table records from font files (TTF, OTF, WOFF, WOFF2, TTX).
 
-- Remove specific nameIDs via -nr/--namerecord (repeatable)
+- Remove specific nameIDs via --ids (repeatable)
 - Optionally remove ALL Macintosh-encoded records via -dmr/--delete-mac-records
+- Optionally remove the FontSquirrel records via -fs/--fontsquirrel
+- Optionally keep only the Windows English records via -kwe/--keep-windows-english
 - Works on files and directories (with -r for recursion)
 - Rich-colored output if 'rich' is installed (mirrors styling of the replacer script)
 """

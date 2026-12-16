@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+FontCore 0.22.8 vendored (see `FontCore/VENDOR.md`).
+
 ### Removed
 - `batch` no longer accepts the undocumented per-ID forms: repeated `--ids` groups (`--ids 8 -man Acme --ids 9 -d Jane`) and `--id8:manufacturer=Acme`. The repeated-group form didn't work. Use the normal flags instead (`batch --ids 8,9 -man Acme -d Jane`). The single commands still accept `--idN:` options.
 
@@ -12,6 +14,8 @@
 - A batch where an ID has no value (`--ids 8,9 -man Acme`, with no `-d`) now ends with its summary, listing each skipped ID, instead of a Python error.
 - `audit --collect` into the folder being audited no longer deletes the flagged fonts.
 - `replace` leaves a Mac name record unchanged, with a warning, when the new text has characters Mac records can't hold. It used to write bytes that read back as garbled text.
+- `catalog` reports a font whose Mac name records couldn't be removed and goes on to the next font. It used to say nothing.
+- Names built from filenames (`-fp`) get one space, not two, when punctuation comes right before an underscore (`Probe!_Bold`). From FontCore 0.22.7.
 - A variable italic whose upright isn't in the run keeps its Italic word when its filename and names say Italic and it leans like the italics its family pairs with uprights in the same folder. A gentle italic of four or five degrees used to measure too flat to stay Italic on its own and was named Upright. Same FontCore decision as FontFixer.
 
 ## [0.13.0] - 2026-11-27
