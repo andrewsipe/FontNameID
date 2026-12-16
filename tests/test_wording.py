@@ -64,7 +64,11 @@ def test_a_string_override_still_needs_no_other_value(tmp_path):
 
 def test_in_a_batch_the_ids_with_a_value_still_run_and_the_others_write_nothing(tmp_path):
     font = _build_font(tmp_path / "Probe-Regular.ttf", existing={8: "Original", 9: "Original"})
-    result = _fontnameid("batch", "--ids", "8,9", "-man", "Acme", "-y", str(font))
+    result = _fontnameid("batch", "--ids", "8,9,10", "-man", "Acme", "-y", str(font))
+    out = result.stdout + result.stderr
+    assert result.returncode == 1, out[-600:]
+    assert "Traceback" not in out
+    assert "nameID 9" in out and "nameID 10" in out  # each skipped ID is in the summary
     assert _name(font, 8) == "Acme"
     assert _name(font, 9) == "Original"  # no -d given: left alone, not set to the word designer
 

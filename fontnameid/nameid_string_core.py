@@ -296,7 +296,11 @@ def make_replacer(name_id: int) -> SimpleNamespace:
             if batch_context:
                 return {
                     "exit_code": 1, "updated": 0, "unchanged": 0, "errors": 1,
-                    "warnings": [], "error_messages": [message],
+                    "warnings": [],
+                    # No file failed; label the summary line with the ID so each skipped ID shows
+                    "error_messages": [
+                        {"name_id": spec.name_id, "filepath": f"nameID {spec.name_id}", "message": message}
+                    ],
                 }
             return 1
 

@@ -1413,7 +1413,7 @@ def main():
     # Display grouped errors
     if all_errors:
         cs.emit("", console=console)
-        cs.emit(f"Processing Errors ({plural(len(all_errors), 'file')}):", console=console)
+        cs.emit(f"Problems ({len(all_errors)}):", console=console)
         for filepath, message in all_errors.items():
             cs.emit(f"  {filepath}", console=console)
             cs.emit(f"    - {message}", console=console)
