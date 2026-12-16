@@ -6,7 +6,7 @@ Reads family metadata from the centralized metadata library and writes nameID
 8/9/10 (and optionally derived 0/7) before filename renames or pointed
 NameID passes.
 
-Single-family mode: pass ``--catalog drt-amica`` for one JSON file.
+Single-family mode: pass ``--catalog drt-tinker`` for one JSON file.
 Batch mode: omit ``--catalog`` to auto-match each font file to a catalog
 entry by filename (and optionally nameID 16/1).
 """
@@ -522,7 +522,7 @@ def main() -> None:
     parser.add_argument(
         "--catalog",
         help=(
-            "Single-family mode: catalog slug (e.g. drt-amica) or path to JSON. "
+            "Single-family mode: catalog slug (e.g. drt-tinker) or path to JSON. "
             "Omit for batch auto-match across a directory."
         ),
     )

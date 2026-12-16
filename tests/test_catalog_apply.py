@@ -26,7 +26,7 @@ def _minimal_font(path: Path) -> None:
     fb.setupHorizontalHeader(ascent=800, descent=-200)
     fb.setupOS2()
     fb.setupPost()
-    fb.setupNameTable({"familyName": "Grtsk", "styleName": "Thin"})
+    fb.setupNameTable({"familyName": "Gadget", "styleName": "Thin"})
     fb.save(path)
 
 
@@ -49,10 +49,10 @@ def _win_name(font_path: Path, name_id: int) -> str | None:
 
 
 def test_apply_writes_direct_nameids(tmp_path: Path):
-    font_path = tmp_path / "Grtsk-Thin.ttf"
+    font_path = tmp_path / "Gadget-Thin.ttf"
     _minimal_font(font_path)
 
-    catalog_doc = load_catalog(FIXTURES / "blk-grtsk.json")
+    catalog_doc = load_catalog(FIXTURES / "blk-gadget.json")
     values = catalog_name_values(catalog_doc, [8, 9, 10])
     stats = ProcessingStats()
 
@@ -66,12 +66,12 @@ def test_apply_writes_direct_nameids(tmp_path: Path):
     )
 
     assert _win_name(font_path, 8) == "Black[Foundry]"
-    assert _win_name(font_path, 10) == "Grtsk is a grotesk family."
+    assert _win_name(font_path, 10) == "Gadget is a grotesk family."
     assert stats.updated == 1
 
 
 def test_empty_fields_only_preserves_existing_manufacturer(tmp_path: Path):
-    font_path = tmp_path / "Grtsk-Thin.ttf"
+    font_path = tmp_path / "Gadget-Thin.ttf"
     _minimal_font(font_path)
 
     from fontTools.ttLib import TTFont
@@ -81,7 +81,7 @@ def test_empty_fields_only_preserves_existing_manufacturer(tmp_path: Path):
     font.save(font_path)
     font.close()
 
-    catalog_doc = load_catalog(FIXTURES / "blk-grtsk.json")
+    catalog_doc = load_catalog(FIXTURES / "blk-gadget.json")
     values = catalog_name_values(catalog_doc, [8, 10])
     stats = ProcessingStats()
 
@@ -95,11 +95,11 @@ def test_empty_fields_only_preserves_existing_manufacturer(tmp_path: Path):
     )
 
     assert _win_name(font_path, 8) == "Existing Mfg"
-    assert _win_name(font_path, 10) == "Grtsk is a grotesk family."
+    assert _win_name(font_path, 10) == "Gadget is a grotesk family."
 
 
 def test_force_overwrites_existing_manufacturer(tmp_path: Path):
-    font_path = tmp_path / "Grtsk-Thin.ttf"
+    font_path = tmp_path / "Gadget-Thin.ttf"
     _minimal_font(font_path)
 
     from fontTools.ttLib import TTFont
@@ -109,7 +109,7 @@ def test_force_overwrites_existing_manufacturer(tmp_path: Path):
     font.save(font_path)
     font.close()
 
-    catalog_doc = load_catalog(FIXTURES / "blk-grtsk.json")
+    catalog_doc = load_catalog(FIXTURES / "blk-gadget.json")
     values = catalog_name_values(catalog_doc, [8])
     stats = ProcessingStats()
 
@@ -126,10 +126,10 @@ def test_force_overwrites_existing_manufacturer(tmp_path: Path):
 
 
 def test_apply_derived_copyright_after_manufacturer(tmp_path: Path):
-    font_path = tmp_path / "Grtsk-Thin.ttf"
+    font_path = tmp_path / "Gadget-Thin.ttf"
     _minimal_font(font_path)
 
-    catalog_doc = load_catalog(FIXTURES / "blk-algo.json")
+    catalog_doc = load_catalog(FIXTURES / "blk-dummy.json")
     values = catalog_name_values(catalog_doc, [8, 9, 10])
     stats = ProcessingStats()
 
@@ -149,12 +149,12 @@ def test_apply_derived_copyright_after_manufacturer(tmp_path: Path):
 
 
 def test_process_files_cli_integration(tmp_path: Path):
-    font_path = tmp_path / "fonts" / "Grtsk-Thin.ttf"
+    font_path = tmp_path / "fonts" / "Gadget-Thin.ttf"
     font_path.parent.mkdir(parents=True)
     _minimal_font(font_path)
 
     args = argparse.Namespace(
-        catalog=str(FIXTURES / "blk-grtsk.json"),
+        catalog=str(FIXTURES / "blk-gadget.json"),
         library_dir=None,
         ids="8,10",
         force=False,
@@ -175,22 +175,22 @@ def test_process_files_cli_integration(tmp_path: Path):
 def test_process_files_batch_mode(tmp_path: Path):
     fonts_dir = tmp_path / "fonts"
     fonts_dir.mkdir()
-    amica = fonts_dir / "Amica-Regular.ttf"
-    algo = fonts_dir / "Algo-Regular.ttf"
-    _minimal_font(amica)
-    _minimal_font(algo)
+    tinker = fonts_dir / "Tinker-Regular.ttf"
+    dummy = fonts_dir / "Dummy-Regular.ttf"
+    _minimal_font(tinker)
+    _minimal_font(dummy)
 
     catalog_dir = tmp_path / "typographer"
     catalog_dir.mkdir()
     import json
     import shutil
 
-    for name in ("blk-algo.json", "blk-grtsk.json"):
+    for name in ("blk-dummy.json", "blk-gadget.json"):
         shutil.copy(FIXTURES / name, catalog_dir / name)
-    amica_doc = json.loads((FIXTURES / "blk-algo.json").read_text(encoding="utf-8"))
-    amica_doc["family"]["slug"] = "drt-amica"
-    amica_doc["family"]["name"] = "Amica"
-    (catalog_dir / "drt-amica.json").write_text(json.dumps(amica_doc), encoding="utf-8")
+    tinker_doc = json.loads((FIXTURES / "blk-dummy.json").read_text(encoding="utf-8"))
+    tinker_doc["family"]["slug"] = "drt-tinker"
+    tinker_doc["family"]["name"] = "Tinker"
+    (catalog_dir / "drt-tinker.json").write_text(json.dumps(tinker_doc), encoding="utf-8")
 
     args = argparse.Namespace(
         catalog=None,
@@ -208,5 +208,5 @@ def test_process_files_batch_mode(tmp_path: Path):
 
     exit_code = process_files([str(fonts_dir)], args)
     assert exit_code == 0
-    assert _win_name(amica, 8) == "Black[Foundry]"
-    assert _win_name(algo, 8) == "Black[Foundry]"
+    assert _win_name(tinker, 8) == "Black[Foundry]"
+    assert _win_name(dummy, 8) == "Black[Foundry]"

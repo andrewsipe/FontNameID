@@ -30,20 +30,20 @@ def _batch(directory: Path) -> str:
 
 
 def test_a_style_of_only_an_unknown_word_does_not_get_regular(tmp_path):
-    """Kiwari-Air: Air is probably the weight, so ID4 must not read 'Kiwari Air Regular'."""
-    font = _build_font(tmp_path / "Kiwari-Air.ttf")
+    """Widget-Air: Air is probably the weight, so ID4 must not read 'Widget Air Regular'."""
+    font = _build_font(tmp_path / "Widget-Air.ttf")
     out = _batch(tmp_path)
     id1, id2, id4, id16, id17 = _names(font)
-    assert (id1, id4, id17) == ("Kiwari Air", "Kiwari Air", "Air")
+    assert (id1, id4, id17) == ("Widget Air", "Widget Air", "Air")
     assert "No weight word in the filename style (Air)" in out
 
 
 @pytest.mark.parametrize(
     "stem, id4, id17",
     [
-        ("Kiwari-Italic", "Kiwari Regular Italic", "Regular Italic"),
-        ("Kiwari-Condensed", "Kiwari Condensed Regular", "Condensed Regular"),
-        ("Kiwari-CondensedItalic", "Kiwari Condensed Regular Italic", "Condensed Regular Italic"),
+        ("Widget-Italic", "Widget Regular Italic", "Regular Italic"),
+        ("Widget-Condensed", "Widget Condensed Regular", "Condensed Regular"),
+        ("Widget-CondensedItalic", "Widget Condensed Regular Italic", "Condensed Regular Italic"),
     ],
 )
 def test_width_and_italic_only_styles_still_get_regular(tmp_path, stem, id4, id17):
@@ -54,8 +54,8 @@ def test_width_and_italic_only_styles_still_get_regular(tmp_path, stem, id4, id1
 
 
 def test_a_filename_without_a_hyphen_is_skipped_not_guessed(tmp_path):
-    """'Walkway Expand Bold' has no style to read; the old output was ID4 'W alkway  E xpand  Bold Regular'."""
-    font = _build_font(tmp_path / "Walkway Expand Bold.ttf")
+    """'Gadget Expand Bold' has no style to read; the old output was ID4 'W alkway  E xpand  Bold Regular'."""
+    font = _build_font(tmp_path / "Gadget Expand Bold.ttf")
     before = _names(font)
     out = _batch(tmp_path)
     after = _names(font)

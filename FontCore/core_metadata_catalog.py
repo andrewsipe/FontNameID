@@ -107,7 +107,7 @@ def resolve_catalog_path(
     library_root: Path | None = None,
 ) -> Path:
     """
-    Resolve a slug (``blk-grtsk``) or filesystem path to a catalog JSON file.
+    Resolve a slug (``blk-gadget``) or filesystem path to a catalog JSON file.
     """
     raw = slug_or_path.strip()
     if not raw:
@@ -264,7 +264,7 @@ class CatalogIndex:
         return cls(entries)
 
     def match_typographer_id(self, typographer_id: str) -> Optional[CatalogEntry]:
-        """Match a family-level typographer id (e.g. ``drt:amica``) to a catalog."""
+        """Match a family-level typographer id (e.g. ``drt:tinker``) to a catalog."""
         if not typographer_id:
             return None
         return self.by_typographer_id.get(typographer_id.lower())

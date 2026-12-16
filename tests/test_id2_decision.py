@@ -127,9 +127,9 @@ def _batch(directory: Path, ids: str = "1,2,4,16,17") -> None:
 def test_batch_reads_the_filename_for_id2_and_is_idempotent(tmp_path):
     """Found by the bench: batch passes -fp as an empty string, which replacer 2 read as 'off', so ID2 came from
     stale flags on the first run and changed on the second."""
-    semibold = _prepare(tmp_path / "Kiwari-Semibold.ttf", weight=600, fs=FS_BOLD, mac=1)
-    bold = _prepare(tmp_path / "Kiwari-Bold.ttf", weight=700)
-    oblique = _prepare(tmp_path / "Kiwari-RegularOblique.ttf", angle=-10.0)
+    semibold = _prepare(tmp_path / "Widget-Semibold.ttf", weight=600, fs=FS_BOLD, mac=1)
+    bold = _prepare(tmp_path / "Widget-Bold.ttf", weight=700)
+    oblique = _prepare(tmp_path / "Widget-RegularOblique.ttf", angle=-10.0)
     fonts = (semibold, bold, oblique)
     _batch(tmp_path)
     after_first = {f.name: f.read_bytes() for f in fonts}
