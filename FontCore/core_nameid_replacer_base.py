@@ -227,61 +227,40 @@ def check_and_show_mac_records(
 
 
 def remove_mac_records_ttx(filepath: str, dry_run: bool = False) -> int:
-    """Remove Mac name records (platformID=1) from TTX file. Returns count of removed records."""
-    try:
-        tree, root, using_lxml = load_ttx(filepath)
-        name_table = root.find(".//name")
-        if name_table is None:
-            return 0
-
-        removed_count = 0
-        to_remove = []
-
-        for nr in list(name_table.findall("namerecord")):
-            if nr.get("platformID") == "1":
-                to_remove.append(nr)
-                removed_count += 1
-
-        if removed_count > 0 and not dry_run:
-            for nr in to_remove:
-                name_table.remove(nr)
-
-            # Save the file
-            if using_lxml:
-                tree.write(
-                    filepath, encoding="utf-8", xml_declaration=True, pretty_print=True
-                )
-            else:
-                tree.write(filepath, encoding="utf-8", xml_declaration=True)
-
-        return removed_count
-    except Exception:
+    """Remove Mac name records (platformID=1) from TTX file. Returns count of removed records.
+    Raises if the file can't be read or saved, so the caller can report it."""
+    tree, root, using_lxml = load_ttx(filepath)
+    name_table = root.find(".//name")
+    if name_table is None:
         return 0
+
+    to_remove = [nr for nr in name_table.findall("namerecord") if nr.get("platformID") == "1"]
+
+    if to_remove and not dry_run:
+        for nr in to_remove:
+            name_table.remove(nr)
+        if using_lxml:
+            tree.write(filepath, encoding="utf-8", xml_declaration=True, pretty_print=True)
+        else:
+            tree.write(filepath, encoding="utf-8", xml_declaration=True)
+
+    return len(to_remove)
 
 
 def remove_mac_records_binary(filepath: str, dry_run: bool = False) -> int:
-    """Remove Mac name records (platformID=1) from binary font file. Returns count of removed records."""
+    """Remove Mac name records (platformID=1) from binary font file. Returns count of removed records.
+    Raises if the font can't be read or saved, so the caller can report it."""
+    font = TTFont(filepath, recalcTimestamp=False)
     try:
-        font = TTFont(filepath, recalcTimestamp=False)
         name_table = font["name"]
-
-        removed_count = 0
-        kept = []
-
-        for record in list(name_table.names):
-            if record.platformID == 1:
-                removed_count += 1
-            else:
-                kept.append(record)
-
+        kept = [r for r in name_table.names if r.platformID != 1]
+        removed_count = len(name_table.names) - len(kept)
         if removed_count > 0 and not dry_run:
             name_table.names = kept
             font.save(filepath)
-
-        font.close()
         return removed_count
-    except Exception:
-        return 0
+    finally:
+        font.close()
 
 
 def remove_mac_records_from_file(filepath: str, dry_run: bool = False) -> int:
@@ -783,8 +762,16 @@ def run_workflow(
             )
 
         total_removed = 0
+        failed = 0
         for file in font_files:
-            removed_count = remove_mac_records_from_file(file, script_args.dry_run)
+            try:
+                removed_count = remove_mac_records_from_file(file, script_args.dry_run)
+            except Exception as e:
+                failed += 1
+                message = f"Couldn't remove Mac name records: {e}"
+                show_error(file, message, script_args.dry_run, console)
+                stats.add_error(name_id, file, message)
+                continue
             if removed_count > 0:
                 total_removed += removed_count
                 if script_args.dry_run:
@@ -809,7 +796,7 @@ def run_workflow(
                 cs.StatusIndicator("info").add_message(
                     f"Removed {cs.fmt_plural(total_removed, 'Mac name record')} in total"
                 ).emit(console=console)
-        else:
+        elif not failed:
             cs.StatusIndicator("info").add_message(
                 "No Mac name records found to remove"
             ).emit(console=console)

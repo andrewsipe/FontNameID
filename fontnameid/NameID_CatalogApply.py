@@ -208,6 +208,14 @@ def _operations_for_ids(
     return operations
 
 
+def _remove_mac_records(filepath: str) -> None:
+    """Removes the font's Mac name records; a font that can't be read or saved is reported, and still processed."""
+    try:
+        remove_mac_records_from_file(filepath, dry_run=False)
+    except Exception as e:
+        show_error(filepath, f"Couldn't remove Mac name records: {e}", False, console)
+
+
 def _process_assigned_files(
     assignments: Dict[str, List[str]],
     index: CatalogIndex,
@@ -227,7 +235,7 @@ def _process_assigned_files(
         ).emit(console=console)
         for filepath in paths:
             if delete_mac_records and not dry_run:
-                remove_mac_records_from_file(filepath, dry_run=False)
+                _remove_mac_records(filepath)
             _process_single_file(
                 filepath,
                 ordered_ids=ordered_ids,
@@ -293,7 +301,7 @@ def _process_single_catalog(
     stats = ProcessingStats()
     for filepath in font_files:
         if script_args.delete_mac_records and not dry_run:
-            remove_mac_records_from_file(filepath, dry_run=False)
+            _remove_mac_records(filepath)
         _process_single_file(
             filepath,
             ordered_ids=ordered_ids,
