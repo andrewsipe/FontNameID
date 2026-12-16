@@ -252,10 +252,6 @@ def deduplicate_namerecords_ttx(
     return removed
 
 
-def open_font(path: str) -> TTFont:
-    return TTFont(path, recalcTimestamp=False)
-
-
 def _iter_matching_binary(name_table, name_id: int, pid: int, eid: int, lang: int):
     for record in name_table.names:
         if (
@@ -352,7 +348,6 @@ __all__ = [
     "update_namerecord_ttx",
     "create_or_update_namerecord_ttx",
     "deduplicate_namerecords_ttx",
-    "open_font",
     "update_namerecord_binary",
     "deduplicate_namerecords_binary",
     "count_mac_name_records_ttx",
