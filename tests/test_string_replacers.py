@@ -167,37 +167,6 @@ def test_another_ids_flag_is_refused(nid, font):
     assert _record(font, nid) is None
 
 
-def _ttx_record(path: Path, nid: int) -> str | None:
-    font = TTFont(recalcTimestamp=False)
-    font.importXML(str(path))
-    rec = font["name"].getName(nid, 3, 1, 0x409)
-    return rec.toUnicode() if rec else None
-
-
-@pytest.mark.parametrize("nid", IDS)
-def test_ttx_adds_and_replaces(nid, tmp_path):
-    source = _build_font(tmp_path / "Probe-Regular.ttf")
-    ttx = tmp_path / "Probe-Regular.ttx"
-    TTFont(source, recalcTimestamp=False).saveXML(str(ttx))
-    assert _ttx_record(ttx, nid) is None
-
-    assert _run(nid, SPECS[nid], "First", "-y", target=ttx).returncode == 0
-    assert _ttx_record(ttx, nid) == "First"
-
-    assert _run(nid, SPECS[nid], "Second", "-y", target=ttx).returncode == 0
-    assert _ttx_record(ttx, nid) == "Second"
-
-
-@pytest.mark.parametrize("nid", IDS)
-def test_ttx_dry_run_changes_nothing(nid, tmp_path):
-    source = _build_font(tmp_path / "Probe-Regular.ttf")
-    ttx = tmp_path / "Probe-Regular.ttx"
-    TTFont(source, recalcTimestamp=False).saveXML(str(ttx))
-    before = ttx.read_bytes()
-    assert _run(nid, SPECS[nid], "Dry", "-n", target=ttx).returncode == 0
-    assert ttx.read_bytes() == before
-
-
 def test_batch_runner_discovers_each_replacer_with_its_own_flag():
     """BatchRunner reads name_id / description / supported_flags from each wrapper."""
     from fontnameid import NameID_BatchRunner as batch
@@ -277,16 +246,17 @@ def test_dmr_keeps_head_modified(nid, tmp_path):
     assert _modified(font) == OLD_MODIFIED
 
 
-@pytest.mark.parametrize("nid", IDS)
-def test_dmr_on_ttx_removes_mac_records(nid, tmp_path):
+@pytest.mark.parametrize("nid", [8, 13])
+def test_a_ttx_file_is_skipped_and_left_alone(nid, tmp_path):
     source = _build_font(tmp_path / "Probe-Regular.ttf", mac=MAC)
     ttx = tmp_path / "Probe-Regular.ttx"
     TTFont(source, recalcTimestamp=False).saveXML(str(ttx))
-    assert 'platformID="1"' in ttx.read_text(encoding="utf-8")
+    source.unlink()
+    before = ttx.read_bytes()
     result = _run(nid, SPECS[nid], "TtxValue", "-dmr", "-y", target=ttx)
-    assert result.returncode == 0, result.stderr
-    assert 'platformID="1"' not in ttx.read_text(encoding="utf-8")
-    assert _ttx_record(ttx, nid) == "TtxValue"
+    assert result.returncode != 0
+    assert "No font files found" in result.stdout + result.stderr
+    assert ttx.read_bytes() == before
 
 
 @pytest.mark.parametrize("nid", IDS)

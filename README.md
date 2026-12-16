@@ -135,7 +135,7 @@ Each old script is now a command: `NameID8Replacer.py` is `fontnameid 8`, `NameI
 ## Notes
 
 - Fonts keep their original modified date when saved.
-- Works with TTF, OTF, WOFF and WOFF2, and TTX files. For TTX, installing `fontnameid[lxml]` keeps comments and spacing.
+- Works with TTF, OTF, WOFF and WOFF2. For a TTX file, compile it to a font first (`ttx Probe-Regular.ttx`), run `fontnameid` on the font, then dump it again if you need the XML.
 - To remove it: `uv tool uninstall fontnameid`.
 
 ## Development

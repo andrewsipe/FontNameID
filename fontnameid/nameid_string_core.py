@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,8 +23,8 @@ from typing import Dict, Tuple
 import FontCore.core_console_styles as cs
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
-from fontnameid.nameid_common import insert_namerecord_in_order, preprocess_explicit_syntax
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from fontnameid.nameid_common import preprocess_explicit_syntax
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     is_blank_name_value,
     run_workflow,
@@ -40,19 +39,9 @@ from FontCore.core_nameid_replacer_base import (
 )
 from FontCore.core_ttx_table_io import (
     deduplicate_namerecords_binary,
-    deduplicate_namerecords_ttx,
 )
 
 console = cs.get_console()
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None
 
 
 @dataclass(frozen=True)
@@ -94,72 +83,6 @@ SPECS: Dict[int, StringSpec] = {
                    ("license_url", "license-url", "licenseurl", "lu")),
     )
 }
-
-
-def _process_ttx_file(spec, filepath, value, string_override, dry_run, empty_fields_only):
-    """Process TTX (XML) file to replace the nameID record."""
-    nid = spec.name_id
-    try:
-        if LXML_AVAILABLE:
-            parser = LET.XMLParser(remove_blank_text=False, remove_comments=False)
-            tree = LET.parse(filepath, parser)
-            root = tree.getroot()
-        else:
-            tree = ET.parse(filepath)
-            root = tree.getroot()
-
-        name_table = root.find(".//name")
-        if name_table is None:
-            show_warning(filepath, "No name table found", False, console)
-            return False
-
-        # Priority: string_override -> value flag
-        new_name = string_override if string_override else value
-
-        record = name_table.find(
-            f'.//namerecord[@nameID="{nid}"][@platformID="3"][@platEncID="1"][@langID="0x409"]'
-        )
-
-        file_changed = False
-        if record is not None:
-            old_text = record.text.strip() if record.text else ""
-            if old_text == new_name:
-                show_unchanged(nid, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(nid, filepath, old_text, dry_run, console)
-            else:
-                # Format text with proper indentation (newline + 6 spaces)
-                record.text = f"\n      {new_name}\n    "
-                file_changed = True
-                show_updated(nid, filepath, old_text, new_name, dry_run, console)
-        else:
-            new_record = (
-                LET.Element("namerecord") if LXML_AVAILABLE else ET.Element("namerecord")
-            )
-            new_record.set("nameID", str(nid))
-            new_record.set("platformID", "3")
-            new_record.set("platEncID", "1")
-            new_record.set("langID", "0x409")
-            new_record.text = f"\n      {new_name}\n    "
-            insert_namerecord_in_order(name_table, new_record)
-            file_changed = True
-            show_created(nid, filepath, new_name, dry_run, console)
-
-        if file_changed:
-            deduplicate_namerecords_ttx(name_table, nid)
-            if not dry_run:
-                if LXML_AVAILABLE:
-                    tree.write(
-                        filepath, encoding="utf-8", xml_declaration=True, pretty_print=False
-                    )
-                else:
-                    tree.write(filepath, encoding="utf-8", xml_declaration=True)
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        show_error(filepath, f"Error processing TTX file: {e}", False, console)
-        return None
 
 
 def _process_binary_font(spec, filepath, value, string_override, dry_run, empty_fields_only):
@@ -241,12 +164,6 @@ def make_replacer(name_id: int) -> SimpleNamespace:
     spec = SPECS[name_id]
     nid = spec.name_id
 
-    def process_ttx_file(filepath, value, string_override=None, dry_run=False,
-                         empty_fields_only=False):
-        return _process_ttx_file(
-            spec, filepath, value, string_override, dry_run, empty_fields_only
-        )
-
     def process_binary_font(filepath, value, string_override=None, dry_run=False,
                             empty_fields_only=False):
         return _process_binary_font(
@@ -258,7 +175,7 @@ def make_replacer(name_id: int) -> SimpleNamespace:
         """Process a single font file."""
         ext = Path(filepath).suffix.lower()
 
-        if ext not in SUPPORTED_EXTENSIONS:
+        if ext not in BINARY_EXTENSIONS:
             show_warning(filepath, "Skipping unsupported file", False, console)
             return False
 
@@ -267,10 +184,6 @@ def make_replacer(name_id: int) -> SimpleNamespace:
 
         show_parsing(filepath, dry_run, console)
 
-        if ext == ".ttx":
-            return process_ttx_file(
-                filepath, value, string_override, dry_run, empty_fields_only
-            )
         return process_binary_font(
             filepath, value, string_override, dry_run, empty_fields_only
         )
@@ -343,7 +256,7 @@ def make_replacer(name_id: int) -> SimpleNamespace:
         parser = argparse.ArgumentParser(
             allow_abbrev=False,
             description=f"Set the {spec.noun} (nameID {nid}) in font files",
-            epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+            epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
         )
         parser.add_argument("paths", nargs="+", help="Font files or directories to process")
         parser.add_argument(
@@ -424,7 +337,6 @@ def make_replacer(name_id: int) -> SimpleNamespace:
 
     return SimpleNamespace(
         spec=spec,
-        process_ttx_file=process_ttx_file,
         process_binary_font=process_binary_font,
         process_file=process_file,
         process_files=process_files,

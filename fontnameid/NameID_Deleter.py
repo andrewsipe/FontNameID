@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Remove name table records from font files (TTF, OTF, WOFF, WOFF2, TTX).
+Remove name table records from font files (TTF, OTF, WOFF, WOFF2).
 
 - Remove specific nameIDs via --ids (repeatable)
 - Optionally remove ALL Macintosh-encoded records via -dmr/--delete-mac-records
@@ -13,7 +13,6 @@ Remove name table records from font files (TTF, OTF, WOFF, WOFF2, TTX).
 import sys
 import argparse
 from pathlib import Path
-import xml.etree.ElementTree as ET
 from typing import Iterable, Optional
 from fontTools.ttLib import TTFont
 
@@ -21,20 +20,12 @@ from fontTools.ttLib import TTFont
 
 import FontCore.core_console_styles as cs
 from fontnameid.nameid_common import plural
-from FontCore.core_file_collector import collect_font_files, SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import collect_font_files, BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     show_file_list,
     prompt_confirmation,
     show_processing_summary,
 )
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except Exception:
-    LXML_AVAILABLE = False
 
 FONTSQUIRREL_NAME_IDS = {200, 201, 202, 203, 55555}
 
@@ -48,132 +39,6 @@ PRESETS = {
 
 # Get the themed console singleton
 console = cs.get_console()
-
-
-def _adjust_ttx_whitespace(name_table) -> None:
-    name_table.text = "\n    "
-    children = [c for c in list(name_table) if c.tag == "namerecord"]
-    total = len(children)
-    for i, child in enumerate(children):
-        child.tail = "\n    " if i < total - 1 else "\n  "
-
-
-def process_ttx_file(
-    filepath: str,
-    target_ids: set[int],
-    delete_mac: bool,
-    keep_windows_english: bool = False,
-    dry_run: bool = False,
-) -> Optional[bool]:
-    try:
-        # Show processing start
-        cs.StatusIndicator("parsing").add_file(filepath, filename_only=True).emit(
-            console
-        )
-
-        if LXML_AVAILABLE:
-            parser = LET.XMLParser(remove_blank_text=False, remove_comments=False)
-            tree = LET.parse(filepath, parser)
-            root = tree.getroot()
-        else:
-            tree = ET.parse(filepath)
-            root = tree.getroot()
-        name_table = root.find(".//name")
-        if name_table is None:
-            cs.StatusIndicator("error").add_file(
-                filepath, filename_only=False
-            ).with_explanation("No name table found").emit(console)
-            return None
-
-        target_ids_str = {str(i) for i in target_ids}
-        removed_by_id: dict[str, int] = {str(i): 0 for i in target_ids}
-        removed_mac_count = 0
-        removed_non_windows_english_count = 0
-
-        to_remove: list[ET.Element] = []
-        for nr in list(name_table.findall("namerecord")):
-            name_id = nr.get("nameID", "")
-            plat = nr.get("platformID", "")
-            plat_enc = nr.get("platEncID", "")
-            lang_id = nr.get("langID", "")
-
-            # Check if this is a Windows/English/Latin record
-            is_windows_english = plat == "3" and plat_enc == "1" and lang_id == "0x409"
-
-            remove_for_id = name_id in target_ids_str
-            remove_for_mac = delete_mac and plat == "1"
-            remove_for_non_windows_english = (
-                keep_windows_english and not is_windows_english
-            )
-
-            if remove_for_id or remove_for_mac or remove_for_non_windows_english:
-                to_remove.append(nr)
-                if remove_for_id:
-                    removed_by_id[name_id] = removed_by_id.get(name_id, 0) + 1
-                if remove_for_mac:
-                    removed_mac_count += 1
-                if remove_for_non_windows_english:
-                    removed_non_windows_english_count += 1
-
-        if to_remove:
-            for nr in to_remove:
-                name_table.remove(nr)
-            _adjust_ttx_whitespace(name_table)
-
-            # Show deletions
-            indicator = cs.StatusIndicator("deleted").add_file(
-                filepath, filename_only=False
-            )
-            for name_id, count in removed_by_id.items():
-                if count > 0:
-                    indicator.add_item(f"nameID {name_id}: {plural(count, 'record')}")
-            if removed_mac_count > 0:
-                indicator.add_item(f"Mac name records: {removed_mac_count}")
-            if removed_non_windows_english_count > 0:
-                indicator.add_item(
-                    f"Name records other than Windows English: {removed_non_windows_english_count}"
-                )
-            indicator.emit(console)
-
-            # Save file (unless dry run)
-            if not dry_run:
-                if LXML_AVAILABLE:
-                    tree.write(
-                        filepath,
-                        encoding="utf-8",
-                        xml_declaration=True,
-                        pretty_print=False,
-                    )
-                else:
-                    tree.write(filepath, encoding="utf-8", xml_declaration=True)
-                cs.StatusIndicator("saved").add_file(filepath, filename_only=True).emit(
-                    console
-                )
-        else:
-            # No changes - show summary of what was looked for
-            cs.StatusIndicator("unchanged").add_file(
-                filepath, filename_only=False
-            ).with_explanation("No matching name records found").emit(console)
-            if target_ids:
-                cs.StatusIndicator("info").add_message(
-                    f"Searched for nameIDs: {', '.join(map(str, sorted(target_ids)))}"
-                ).emit(console)
-            if delete_mac:
-                cs.StatusIndicator("info").add_message(
-                    "Searched for Mac name records"
-                ).emit(console)
-            if keep_windows_english:
-                cs.StatusIndicator("info").add_message(
-                    "Kept only Windows/English/Latin records"
-                ).emit(console)
-
-        # True if records removed, False if nothing to remove (success)
-        return len(to_remove) > 0
-    except Exception as e:
-        cs.StatusIndicator("error").add_file(
-            filepath, filename_only=False
-        ).with_explanation(f"Error processing TTX file: {e}").emit(console)
-        return None
 
 
 def process_binary_font(
@@ -290,15 +155,11 @@ def process_file(
     dry_run: bool = False,
 ) -> Optional[bool]:
     ext = Path(filepath).suffix.lower()
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         cs.StatusIndicator("warning").add_file(
             filepath, filename_only=False
         ).with_explanation("Skipping unsupported file").emit(console)
         return False
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath, target_ids, delete_mac, keep_windows_english, dry_run
-        )
     return process_binary_font(
         filepath, target_ids, delete_mac, keep_windows_english, dry_run
     )
@@ -339,7 +200,7 @@ def process_files(file_paths, script_args, batch_context=False):
     """
     # FUTURE REFACTOR CANDIDATE - File collection and validation could be extracted to helper
     # Discover files
-    font_files = collect_font_files(file_paths, script_args.recursive, allowed_extensions=SUPPORTED_EXTENSIONS)
+    font_files = collect_font_files(file_paths, script_args.recursive, allowed_extensions=BINARY_EXTENSIONS)
     if not font_files:
         cs.StatusIndicator("error").add_message("No font files found to process.").emit(
             console
@@ -418,7 +279,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Remove name records from font files",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""Supported formats: TTF, OTF, WOFF, WOFF2, TTX.
+        epilog="""Supported formats: TTF, OTF, WOFF, WOFF2.
 
 Presets:
   Clean        - remove Mac name records and FontSquirrel records (nameIDs 200, 201, 202, 203, 55555)

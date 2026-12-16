@@ -4,21 +4,20 @@ Font NameID 5 Replacer Script
 
 Replaces the nameID="5" (Version) record in font files.
 Uses version string format (e.g., "Version 1.000").
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
 import sys
 import argparse
 from pathlib import Path
-import xml.etree.ElementTree as ET
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
 
 # ruff: noqa: E402
 
 import FontCore.core_console_styles as cs
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     show_parsing,
@@ -29,12 +28,10 @@ from FontCore.core_nameid_replacer_base import (
     show_warning,
     show_error,
     show_info,
-    is_variable_font_ttx,
     is_variable_font_binary,
     is_blank_name_value,
 )
 from FontCore.core_ttx_table_io import (
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
 )
 
@@ -42,132 +39,14 @@ from FontCore.core_ttx_table_io import (
 console = cs.get_console()
 
 from fontnameid.nameid_common import (
-    adjust_ttx_whitespace as _adjust_ttx_whitespace,
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     preprocess_explicit_syntax,
 )
 
 # Labels and helpers are now imported from FontCore.core_console_styles
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None  # Prevents unused import warning
-
 
 def construct_version_string(version):
     """Construct the version string"""
     return f"Version {version}"
-
-
-def process_ttx_file(
-    filepath,
-    version,
-    string_override=None,
-    dry_run=False,
-    empty_fields_only=False,
-):
-    """Process TTX (XML) file to replace nameID="5" record"""
-    try:
-        if LXML_AVAILABLE:
-            parser = LET.XMLParser(remove_blank_text=False, remove_comments=False)
-            tree = LET.parse(filepath, parser)
-            root = tree.getroot()
-        else:
-            tree = ET.parse(filepath)
-            root = tree.getroot()
-
-        if is_variable_font_ttx(root):
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Determine version to use: override > head.fontRevision > 1.000
-        if version:
-            version_to_use = version
-        else:
-            version_to_use = "1.000"
-            head_table = root.find(".//head")
-            if head_table is not None:
-                font_revision = head_table.find(".//fontRevision")
-                if font_revision is not None and font_revision.get("value"):
-                    try:
-                        version_val = float(font_revision.get("value"))
-                        version_to_use = f"{version_val:.3f}"
-                    except (ValueError, TypeError):
-                        version_to_use = "1.000"
-
-        # Priority: string_override → constructed version string
-        if string_override:
-            new_name = string_override
-        else:
-            # Construct version string
-            new_name = construct_version_string(version_to_use)
-
-        # Find the name table
-        name_table = root.find(".//name")
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-
-        # Find namerecord with nameID="5"
-        namerecord_5 = name_table.find(
-            './/namerecord[@nameID="5"][@platformID="3"][@platEncID="1"][@langID="0x409"]'
-        )
-
-        file_changed = False
-        if namerecord_5 is not None:
-            # Capture old value before updating
-            old_text = namerecord_5.text.strip() if namerecord_5.text else ""
-            if old_text == new_name:
-                show_unchanged(5, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(5, filepath, old_text, dry_run, console)
-            else:
-                # Format text with proper indentation (newline + 6 spaces)
-                if not dry_run:
-                    namerecord_5.text = f"\n      {new_name}\n    "
-                file_changed = True
-                show_updated(5, filepath, old_text, new_name, dry_run, console)
-        else:
-            # Create new namerecord if it doesn't exist
-            new_record = (
-                LET.Element("namerecord")
-                if LXML_AVAILABLE
-                else ET.Element("namerecord")
-            )
-            new_record.set("nameID", "5")
-            new_record.set("platformID", "3")
-            new_record.set("platEncID", "1")
-            new_record.set("langID", "0x409")
-            if not dry_run:
-                new_record.text = f"\n      {new_name}\n    "
-                _insert_namerecord_in_order(name_table, new_record)
-            file_changed = True
-            show_created(5, filepath, new_name, dry_run, console)
-
-        # Only save if changes were made
-        if file_changed:
-            if not dry_run:
-                # Deduplicate and write back without reformatting (preserve existing whitespace)
-                deduplicate_namerecords_ttx(name_table, 5)
-                _adjust_ttx_whitespace(name_table)
-                if LXML_AVAILABLE:
-                    tree.write(
-                        filepath,
-                        encoding="utf-8",
-                        xml_declaration=True,
-                        pretty_print=False,
-                    )
-                else:
-                    tree.write(filepath, encoding="utf-8", xml_declaration=True)
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        show_error(filepath, f"Error processing TTX file: {e}", dry_run, console)
-        return None
 
 
 def process_binary_font(
@@ -279,20 +158,15 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath, version, string_override, dry_run, empty_fields_only
-        )
-    else:
-        return process_binary_font(
-            filepath, version, string_override, dry_run, empty_fields_only
-        )
+    return process_binary_font(
+        filepath, version, string_override, dry_run, empty_fields_only
+    )
 
 
 def process_files(file_paths, script_args, batch_context=False):
@@ -369,7 +243,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the version string (nameID 5) in font files",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="+", help="Font files or directories to process")

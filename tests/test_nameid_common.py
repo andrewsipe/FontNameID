@@ -3,44 +3,13 @@
 from __future__ import annotations
 
 import sys
-import xml.etree.ElementTree as ET
 
 from fontnameid.nameid_common import (  # noqa: E402
-    adjust_ttx_whitespace,
     flag_provided,
     get_filename_part,
-    insert_namerecord_in_order,
     preprocess_explicit_syntax,
     rewrite_deprecated_argv,
 )
-
-
-def _name_table(*ids):
-    table = ET.Element("name")
-    for nid in ids:
-        ET.SubElement(table, "namerecord", {"nameID": str(nid)})
-    return table
-
-
-def test_insert_keeps_nameid_order():
-    table = _name_table(1, 4, 9)
-    insert_namerecord_in_order(table, ET.Element("namerecord", {"nameID": "5"}))
-    assert [r.get("nameID") for r in table] == ["1", "4", "5", "9"]
-
-
-def test_insert_appends_when_highest():
-    table = _name_table(1, 4)
-    insert_namerecord_in_order(table, ET.Element("namerecord", {"nameID": "14"}))
-    assert [r.get("nameID") for r in table] == ["1", "4", "14"]
-
-
-def test_adjust_whitespace_indents_records_and_closes_table():
-    table = _name_table(1, 2)
-    adjust_ttx_whitespace(table)
-    first, last = list(table)
-    assert table.text == "\n    "
-    assert first.tail == "\n    "
-    assert last.tail == "\n  "
 
 
 def test_get_filename_part_drops_extension():

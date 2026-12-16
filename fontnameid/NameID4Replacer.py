@@ -4,7 +4,7 @@ Font NameID 4 Replacer Script
 
 Replaces the nameID="4" (Full Font Name) record in font files.
 Combines family, modifier, style, and slope with special handling for base styles.
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
@@ -28,20 +28,11 @@ from FontCore.core_name_policies import (
     detect_compound_modifier_patterns,
 )
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    write_ttx,
-    is_italic_ttx,
-    find_name_table,
-    find_namerecord_ttx,
-    update_namerecord_ttx,
-    create_or_update_namerecord_ttx,
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
-    preserve_low_nameids_in_fvar_stat_ttx,
     preserve_low_nameids_in_fvar_stat_binary,
 )
 
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     no_style_skip_reason,
@@ -56,7 +47,6 @@ from FontCore.core_nameid_replacer_base import (
     show_error,
     show_error_with_context,
     ErrorContext,
-    is_variable_font_ttx,
     is_variable_font_binary,
     clean_variable_family_name,
     resolve_variable_slots_for_replacer,
@@ -77,15 +67,6 @@ from fontnameid.nameid_common import (
     is_italic_binary as _is_italic_binary,
     preprocess_explicit_syntax,
 )
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None
 
 
 def construct_full_name(family, modifier, style, slope):
@@ -122,169 +103,6 @@ def _derive_family_style_from_fp(filepath: str, fp_arg: str | None):
         return (parsed.family or None, parsed.subfamily or None)
     except Exception:
         return None, None
-
-
-def process_ttx_file(
-    filepath,
-    family,
-    modifier,
-    style,
-    slope,
-    is_variable: bool = False,
-    variable_family_override: str | None = None,
-    variable_slots=None,
-    fp_enabled: bool = False,
-    dry_run: bool = False,
-    compound_warning_data=None,
-    empty_fields_only=False,
-    error_tracker=None,
-):
-    """Process TTX (XML) file to replace nameID="4" record"""
-    try:
-        tree, root, using_lxml = load_ttx(filepath)
-        is_vf = is_variable_font_ttx(root)
-        if is_vf:
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Clean family name if it's a variable font
-        if is_vf:
-            family = clean_variable_family_name(family)
-
-        # Construct full name with italic checks
-        is_italic = is_italic_ttx(root)
-        if variable_family_override is not None:
-            base = variable_family_override if variable_family_override else family
-            # Suppress italic suffix in variable mode when -fp is enabled and naming lacks italic-like term
-            italic_like_in_naming = has_italic_like_slope_term(
-                style
-            ) or has_italic_like_slope_term(slope)
-            use_var_italic = is_italic and not (
-                fp_enabled and not italic_like_in_naming
-            )
-            new_name = f"{base} {'Variable Italic' if use_var_italic else 'Variable'}"
-        else:
-            style_eff = style
-            slope_eff = slope  # names follow the filename; no Italic is appended
-            if is_variable_font_ttx(root):
-                if variable_slots is not None:
-                    new_name = build_id4(
-                        family,
-                        None,
-                        None,
-                        None,
-                        is_variable=True,
-                        variable_slots=variable_slots,
-                    )
-                else:
-                    italic_like_in_naming = has_italic_like_slope_term(
-                        style_eff
-                    ) or has_italic_like_slope_term(slope)
-                    use_var_italic = is_italic and not (
-                        fp_enabled and not italic_like_in_naming
-                    )
-                    prefix_from_filename = None
-                    suffix_from_filename = None
-                    slope_from_filename = None
-                    if fp_enabled and style:
-                        prefix_from_filename, suffix_from_filename = split_variable_subfamily(style)
-                        if not prefix_from_filename and not suffix_from_filename and slope:
-                            slope_from_filename = slope
-                    new_name = build_id4(
-                        family,
-                        None,
-                        None,
-                        None,
-                        is_variable=True,
-                        is_italic_font=use_var_italic,
-                        slope_from_filename=slope_from_filename,
-                        prefix_from_filename=prefix_from_filename or None,
-                        suffix_from_filename=suffix_from_filename or None,
-                    )
-            else:
-                new_name = construct_full_name(family, modifier, style_eff, slope_eff)
-
-        # NFC normalize new_name before writes
-        new_name = normalize_nfc(new_name) or new_name
-
-        # Preserve variable-linked low NameIDs before any change
-        name_table = find_name_table(root)
-        if name_table is not None:
-            try:
-                count_pres = preserve_low_nameids_in_fvar_stat_ttx(
-                    root, name_table, threshold=17
-                )
-                if count_pres:
-                    print(f"INFO • Preserved and remapped {count_pres} reference(s)")
-            except Exception:
-                pass
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-
-        # Find namerecord with nameID="4"
-        namerecord_4 = find_namerecord_ttx(name_table, 4)
-
-        file_changed = False
-        if namerecord_4 is not None:
-            # Capture old value before updating
-            old_text = namerecord_4.text.strip() if namerecord_4.text else ""
-            if old_text == new_name:
-                show_unchanged(4, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(4, filepath, old_text, dry_run, console)
-            else:
-                # Minimal-diff update
-                if not dry_run:
-                    update_namerecord_ttx(name_table, 4, new_name)
-                file_changed = True
-                show_updated(4, filepath, old_text, new_name, dry_run, console)
-        else:
-            # Create new namerecord if it doesn't exist
-            if not dry_run:
-                create_or_update_namerecord_ttx(name_table, 4, new_name)
-            file_changed = True
-            show_created(4, filepath, new_name, dry_run, console)
-
-        # Only save if changes were made
-        if file_changed and not dry_run:
-            # Deduplicate and write back without reformatting (preserve existing whitespace)
-            deduplicate_namerecords_ttx(name_table, 4)
-            # Sync CFF/CFF2 table names in TTX (FontName/FullName/FamilyName)
-            try:
-                from FontCore.core_ttx_table_io import sync_cff_names_ttx
-
-                changed = sync_cff_names_ttx(root)
-                if changed:
-                    show_info("CFF name fields updated", dry_run, console)
-            except Exception:
-                pass
-            write_ttx(tree, filepath, using_lxml)
-
-        if file_changed:
-            # Show compound modifier warning before saving
-            if compound_warning_data:
-                show_compound_modifier_warning(
-                    filepath, compound_warning_data, dry_run, console
-                )
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        if error_tracker:
-            error_tracker.add_from_exception(
-                context=ErrorContext.PARSING,
-                exception=e,
-                filepath=filepath,
-                message="Error processing TTX file",
-            )
-        show_error_with_context(
-            filepath,
-            f"Error processing TTX file: {e}",
-            ErrorContext.PARSING,
-            dry_run,
-            console,
-        )
-        return None
 
 
 def process_binary_font(
@@ -488,42 +306,26 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            family,
-            modifier,
-            style,
-            slope,
-            is_variable,
-            variable_family_override,
-            variable_slots,
-            fp_enabled=fp_enabled,
-            dry_run=dry_run,
-            compound_warning_data=compound_warning_data,
-            empty_fields_only=empty_fields_only,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            family,
-            modifier,
-            style,
-            slope,
-            is_variable,
-            variable_family_override,
-            variable_slots,
-            fp_enabled=fp_enabled,
-            dry_run=dry_run,
-            compound_warning_data=compound_warning_data,
-            empty_fields_only=empty_fields_only,
-        )
+    return process_binary_font(
+        filepath,
+        family,
+        modifier,
+        style,
+        slope,
+        is_variable,
+        variable_family_override,
+        variable_slots,
+        fp_enabled=fp_enabled,
+        dry_run=dry_run,
+        compound_warning_data=compound_warning_data,
+        empty_fields_only=empty_fields_only,
+    )
 
 
 """File collection provided by core_file_collector.collect_font_files"""
@@ -690,7 +492,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the full name (nameID 4) in font files",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="*", help="Font files or directories to process")

@@ -4,14 +4,13 @@ Font Name Replacer Script
 
 Replaces the nameID="6" record in font files with the filename.
 Allows override with custom postscript name.
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
 import sys
 import argparse
 from pathlib import Path
-import xml.etree.ElementTree as ET
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
 
@@ -36,26 +35,18 @@ from FontCore.core_name_policies import (
     sync_cff_names_binary,
 )
 from FontCore.core_variable_font_detection import (
-    is_variable_font_ttx,
     is_variable_font_binary,
 )
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    write_ttx,
-    find_name_table,
-    preserve_low_nameids_in_fvar_stat_ttx,
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
 )
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 
 # Get the themed console singleton
 console = cs.get_console()
 
 from fontnameid.nameid_common import (
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     is_italic_binary as _is_italic_binary,
-    is_italic_ttx as _is_italic_ttx,
     preprocess_explicit_syntax,
 )
 
@@ -69,162 +60,6 @@ def get_postscript_name_from_filename(filepath):
 
 """PostScript sanitization imported from FontCore.core_name_policies.sanitize_postscript"""
 
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None  # Prevents unused import warning
-
-
-def process_ttx_file(
-    filepath,
-    postscript_override,
-    fontname_override=None,
-    is_variable: bool = False,
-    variable_family_override: str | None = None,
-    string_override: str | None = None,
-    dry_run=False,
-    empty_fields_only=False,
-):
-    """Process TTX (XML) file to replace nameID="6" record"""
-    try:
-        # Use centralized TTX loader for minimal diffs
-        tree, root, using_lxml = load_ttx(filepath)
-        if is_variable_font_ttx(root):
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Preserve variable-linked low NameIDs before any change
-        name_table = find_name_table(root)
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-        try:
-            count_pres = preserve_low_nameids_in_fvar_stat_ttx(
-                root, name_table, threshold=17
-            )
-            if count_pres:
-                show_info(
-                    f"Preserved and remapped {cs.fmt_count(count_pres)} reference(s)",
-                    False,
-                    console,
-                )
-        except Exception:
-            pass
-
-        # Find namerecord with nameID="6"
-        namerecord_6 = name_table.find(
-            './/namerecord[@nameID="6"][@platformID="3"][@platEncID="1"][@langID="0x409"]'
-        )
-
-        # Priority: string_override → variable_family_override → fontname_override → postscript_override → stem
-        # Only honor variable base when explicitly passed to this script
-        if string_override:
-            new_name = string_override
-        elif is_variable and variable_family_override is not None:
-            is_italic = _is_italic_ttx(root)
-            base = variable_family_override
-            new_name = sanitize_postscript(
-                f"{base}-{'VariableItalic' if is_italic else 'Variable'}"
-            )
-        elif fontname_override:
-            new_name = sanitize_postscript(fontname_override)
-        elif postscript_override:
-            new_name = sanitize_postscript(postscript_override)
-        else:
-            if is_variable_font_ttx(root):
-                # Prefer family from existing name table (ID16 → ID1) before filename
-                fam = None
-                try:
-                    # Cheap read via TTX: try ID16 then ID1 from XML if present
-                    name_tbl = find_name_table(root)
-                    if name_tbl is not None:
-                        # read the core text if present
-                        for _pref in (16, 1):
-                            for nr in list(name_tbl.findall("namerecord")):
-                                if (
-                                    nr.get("nameID") == str(_pref)
-                                    and nr.get("platformID") == "3"
-                                    and nr.get("platEncID") == "1"
-                                    and nr.get("langID") == "0x409"
-                                ):
-                                    core = (nr.text or "").strip()
-                                    if core:
-                                        fam = core
-                                        break
-                            if fam:
-                                break
-                except Exception:
-                    fam = None
-                if not fam:
-                    fam = get_postscript_name_from_filename(filepath)
-                # For variable fonts, use filename directly instead of constructing from family + slope
-                new_name = sanitize_postscript(
-                    get_postscript_name_from_filename(filepath)
-                )
-            else:
-                new_name = sanitize_postscript(
-                    get_postscript_name_from_filename(filepath)
-                )
-
-        file_changed = False
-        if namerecord_6 is not None:
-            # Capture old value before updating
-            old_text = namerecord_6.text.strip() if namerecord_6.text else ""
-            if old_text == new_name:
-                show_unchanged(6, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(6, filepath, old_text, dry_run, console)
-            else:
-                # Format text with proper indentation (newline + 6 spaces)
-                namerecord_6.text = f"\n      {new_name}\n    "
-                file_changed = True
-                show_updated(6, filepath, old_text, new_name, dry_run, console)
-        else:
-            # Create new namerecord if it doesn't exist
-            new_record = (
-                LET.Element("namerecord")
-                if LXML_AVAILABLE
-                else ET.Element("namerecord")
-            )
-            new_record.set("nameID", "6")
-            new_record.set("platformID", "3")
-            new_record.set("platEncID", "1")
-            new_record.set("langID", "0x409")
-            new_record.text = f"\n      {new_name}\n    "
-            _insert_namerecord_in_order(name_table, new_record)
-            file_changed = True
-            show_created(6, filepath, new_name, dry_run, console)
-
-        # Only save if changes were made
-        if file_changed:
-            # Deduplicate and write back without reformatting (preserve existing whitespace)
-            deduplicate_namerecords_ttx(name_table, 6)
-            # Sync CFF/CFF2 FontName/FullName/FamilyName fields from updated name table
-            try:
-                from FontCore.core_ttx_table_io import (
-                    sync_cff_names_ttx,
-                    set_cff_fontname_ttx,
-                )
-
-                changed_sync = sync_cff_names_ttx(root)
-                # Also directly set CFF FontName to the constructed PostScript name
-                changed_ps = set_cff_fontname_ttx(root, new_name)
-                if changed_sync or changed_ps:
-                    show_info("CFF name fields updated", False, console)
-            except Exception:
-                pass
-            if not dry_run:
-                write_ttx(tree, filepath, using_lxml)
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        show_error(filepath, f"Error processing TTX file: {e}", dry_run, console)
-        return None
 
 
 def process_binary_font(
@@ -355,7 +190,7 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
@@ -365,28 +200,16 @@ def process_file(
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            postscript_override,
-            fontname_override,
-            is_variable,
-            variable_family_override,
-            string_override,
-            dry_run,
-            empty_fields_only,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            postscript_override,
-            fontname_override,
-            is_variable,
-            variable_family_override,
-            string_override,
-            dry_run,
-            empty_fields_only,
-        )
+    return process_binary_font(
+        filepath,
+        postscript_override,
+        fontname_override,
+        is_variable,
+        variable_family_override,
+        string_override,
+        dry_run,
+        empty_fields_only,
+    )
 
 
 def process_files(file_paths, script_args, batch_context=False):
@@ -472,7 +295,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the PostScript name (nameID 6) in font files from the filename",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="+", help="Font files or directories to process")

@@ -4,7 +4,7 @@ Font NameID 17 Replacer Script
 
 Replaces the nameID="17" (Typographic Subfamily) record in font files.
 Full style information without the family name.
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
@@ -27,21 +27,12 @@ from FontCore.core_name_policies import (
     detect_compound_modifier_patterns,
 )
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    write_ttx,
-    find_name_table,
-    find_namerecord_ttx,
-    update_namerecord_ttx,
-    create_or_update_namerecord_ttx,
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
-    preserve_low_nameids_in_fvar_stat_ttx,
     preserve_low_nameids_in_fvar_stat_binary,
-    get_stat_elided_fallback_name_ttx,
     get_stat_elided_fallback_name_binary,
     compute_stat_default_style_name_binary,
 )
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     no_style_skip_reason,
@@ -54,7 +45,6 @@ from FontCore.core_nameid_replacer_base import (
     show_created,
     show_warning,
     show_error,
-    is_variable_font_ttx,
     is_variable_font_binary,
     resolve_variable_slots_for_replacer,
     show_compound_modifier_warning,
@@ -73,9 +63,6 @@ from fontnameid.nameid_common import (
     rewrite_deprecated_argv as _rewrite_deprecated_argv,
 )
 
-# TTX handling uses core_ttx_table_io; no direct dependency on lxml here
-LXML_AVAILABLE = False
-
 
 def _derive_style_from_fp(
     filepath: str, fp_arg: str | None
@@ -92,162 +79,6 @@ def _derive_style_from_fp(
 
 
 """Constructors now imported from FontCore.core_name_policies (build_id17)."""
-
-
-def process_ttx_file(
-    filepath,
-    modifier,
-    style,
-    slope,
-    variable_slots=None,
-    fp_enabled: bool = False,
-    dry_run: bool = False,
-    compound_warning_data=None,
-    empty_fields_only: bool = False,
-):
-    """Process TTX (XML) file to replace nameID="17" record"""
-    try:
-        tree, root, using_lxml = load_ttx(filepath)
-        is_vf = is_variable_font_ttx(root)
-        if is_vf:
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Preserve variable-linked low NameIDs before any change
-        try:
-            name_table = find_name_table(root)
-            if name_table is not None:
-                count_pres = preserve_low_nameids_in_fvar_stat_ttx(
-                    root, name_table, threshold=17
-                )
-                if count_pres:
-                    cs.emit(f"INFO • Preserved and remapped {count_pres} reference(s)")
-        except Exception:
-            pass
-
-        # Construct typographic subfamily with italic checks
-        is_italic = False
-        try:
-            # ttx italic check
-            italic_angle_val = 0.0
-            fs_selection_val = 0
-            mac_style_val = 0
-            post_table = root.find(".//post")
-            if post_table is not None:
-                italic_angle = post_table.find(".//italicAngle")
-                if italic_angle is not None and italic_angle.get("value"):
-                    italic_angle_val = float(italic_angle.get("value"))
-            os2_table = root.find(".//OS_2")
-            if os2_table is not None:
-                fs_selection = os2_table.find(".//fsSelection")
-                if fs_selection is not None and fs_selection.get("value"):
-                    raw = fs_selection.get("value")
-                    try:
-                        fs_selection_val = int(raw, 0)
-                    except Exception:
-                        fs_selection_val = 1 if "ITALIC" in str(raw).upper() else 0
-            head_table = root.find(".//head")
-            if head_table is not None:
-                mac_style = head_table.find(".//macStyle")
-                if mac_style is not None and mac_style.get("value"):
-                    mac_style_val = int(mac_style.get("value"), 0)
-            is_italic = bool(
-                (fs_selection_val & 0x01)
-                or (mac_style_val & 0x02)
-                or (italic_angle_val != 0.0)
-            )
-        except Exception:
-            is_italic = False
-
-        style_eff = style
-        slope_eff = (
-            infer_slope_when_italic(style_eff, slope, fp_enabled=fp_enabled)
-            if is_italic
-            else None
-        )
-        if is_variable_font_ttx(root):
-            if variable_slots is not None:
-                new_name = build_id17_variable_default(
-                    is_italic, variable_slots=variable_slots
-                )
-            else:
-                from FontCore.core_ttx_table_io import compute_stat_default_style_name_ttx
-
-                computed = compute_stat_default_style_name_ttx(root, name_table)
-                if not computed:
-                    fallback = get_stat_elided_fallback_name_ttx(root, name_table)
-                else:
-                    fallback = computed
-                if fallback:
-                    prefix_from_filename = None
-                    if fp_enabled and style_eff:
-                        prefix_from_filename = split_variable_subfamily(style_eff)[0] or None
-                    if prefix_from_filename:
-                        from FontCore.core_string_utils import join_nonempty
-                        new_name = join_nonempty(prefix_from_filename, fallback)
-                    else:
-                        new_name = fallback
-                else:
-                    prefix_from_filename = None
-                    if fp_enabled and style_eff:
-                        prefix_from_filename = split_variable_subfamily(style_eff)[0] or None
-                    new_name = build_id17_variable_default(
-                        is_italic,
-                        slope_from_filename=slope_eff,
-                        prefix_from_filename=prefix_from_filename,
-                    )
-        else:
-            new_name = build_id17(modifier, style_eff, slope)  # names follow the filename; no Italic is appended
-
-        # NFC normalize new_name
-        new_name = normalize_nfc(new_name) or new_name
-
-        # Find the name table
-        name_table = find_name_table(root)
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-
-        # Find namerecord with nameID="17"
-        namerecord_17 = find_namerecord_ttx(name_table, 17)
-
-        changed = False
-        only_fill_blank = empty_fields_only
-        if namerecord_17 is not None:
-            # Capture old value before updating
-            old_text = namerecord_17.text.strip() if namerecord_17.text else ""
-            if old_text == new_name:
-                show_unchanged(17, filepath, old_text, dry_run, console)
-            elif only_fill_blank and not is_blank_name_value(old_text):
-                show_unchanged(17, filepath, old_text, dry_run, console)
-            else:
-                if not dry_run:
-                    update_namerecord_ttx(name_table, 17, new_name)
-                changed = True
-                show_updated(17, filepath, old_text, new_name, dry_run, console)
-        else:
-            # Create new namerecord if it doesn't exist
-            if not dry_run:
-                create_or_update_namerecord_ttx(name_table, 17, new_name)
-            show_created(17, filepath, new_name, dry_run, console)
-            changed = True
-
-        # Deduplicate and write back only if changed
-        if changed and not dry_run:
-            deduplicate_namerecords_ttx(name_table, 17)
-            write_ttx(tree, filepath, using_lxml)
-
-        if changed:
-            # Show compound modifier warning before saving
-            if compound_warning_data:
-                show_compound_modifier_warning(
-                    filepath, compound_warning_data, dry_run, console
-                )
-            show_saved(filepath, dry_run, console)
-        return changed
-
-    except Exception as e:
-        show_error(filepath, f"Error processing TTX file: {e}", dry_run, console)
-        return None
 
 
 def process_binary_font(
@@ -431,7 +262,7 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
@@ -443,30 +274,17 @@ def process_file(
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            modifier,
-            use_style,
-            slope,
-            variable_slots=variable_slots,
-            fp_enabled=fp_enabled,
-            dry_run=dry_run,
-            compound_warning_data=compound_warning_data,
-            empty_fields_only=empty_fields_only,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            modifier,
-            use_style,
-            slope,
-            variable_slots=variable_slots,
-            fp_enabled=fp_enabled,
-            dry_run=dry_run,
-            compound_warning_data=compound_warning_data,
-            empty_fields_only=empty_fields_only,
-        )
+    return process_binary_font(
+        filepath,
+        modifier,
+        use_style,
+        slope,
+        variable_slots=variable_slots,
+        fp_enabled=fp_enabled,
+        dry_run=dry_run,
+        compound_warning_data=compound_warning_data,
+        empty_fields_only=empty_fields_only,
+    )
 
 
 """File collection provided by core_file_collector.collect_font_files"""
@@ -622,7 +440,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the typographic style (nameID 17) in font files",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="*", help="Font files or directories to process")

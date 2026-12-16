@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+FontCore 0.23.0 vendored (see `FontCore/VENDOR.md`).
+
+### Removed
+- TTX files are no longer read or written. Every command now works on TTF, OTF, WOFF and WOFF2 only. A `.ttx` file is skipped and left as it is. Compile it to a font with `ttx` first. The TTX code was a second copy of every replacer, barely tested, and had already drifted: ID 3 didn't update the names inside CFF fonts' TTX. The `fontnameid[lxml]` extra is gone with it.
+
 ## [0.14.0] - 2026-12-16
 
 FontCore 0.22.8 vendored (see `FontCore/VENDOR.md`).

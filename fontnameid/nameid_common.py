@@ -17,35 +17,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fontTools.ttLib import TTFont
 
-def insert_namerecord_in_order(name_table, new_record) -> None:
-    try:
-        target_id = int(new_record.get("nameID"))
-    except Exception:
-        target_id = 999999
-    insert_at = len(list(name_table))
-    idx = 0
-    for child in list(name_table):
-        if child.tag != "namerecord":
-            idx += 1
-            continue
-        try:
-            child_id = int(child.get("nameID", "999999"))
-        except Exception:
-            child_id = 999999
-        if child_id > target_id:
-            insert_at = idx
-            break
-        idx += 1
-    name_table.insert(insert_at, new_record)
-
-
-def adjust_ttx_whitespace(name_table) -> None:
-    name_table.text = "\n    "
-    children = [c for c in list(name_table) if c.tag == "namerecord"]
-    total = len(children)
-    for i, child in enumerate(children):
-        child.tail = "\n    " if i < total - 1 else "\n  "
-
 
 NO_HOLDER_MESSAGE = (
     "No rights holder: this font has no manufacturer (nameID 8) or designer (nameID 9) name. "
@@ -102,43 +73,6 @@ def rewrite_deprecated_argv(argv):
     return [
         "--empty-fields-only" if a == "--only-add-missing" else a for a in argv
     ]
-
-
-def is_italic_ttx(root) -> bool:
-    italic_angle_val = 0.0
-    fs_selection_val = 0
-    mac_style_val = 0
-    post_table = root.find(".//post")
-    if post_table is not None:
-        italic_angle = post_table.find(".//italicAngle")
-        if italic_angle is not None and italic_angle.get("value"):
-            try:
-                italic_angle_val = float(italic_angle.get("value"))
-            except Exception:
-                italic_angle_val = 0.0
-    os2_table = root.find(".//OS_2")
-    if os2_table is not None:
-        fs_selection = os2_table.find(".//fsSelection")
-        if fs_selection is not None and fs_selection.get("value"):
-            raw = fs_selection.get("value")
-            try:
-                fs_selection_val = int(raw, 0)
-            except Exception:
-                try:
-                    fs_selection_val = 1 if "ITALIC" in str(raw).upper() else 0
-                except Exception:
-                    fs_selection_val = 0
-    head_table = root.find(".//head")
-    if head_table is not None:
-        mac_style = head_table.find(".//macStyle")
-        if mac_style is not None and mac_style.get("value"):
-            try:
-                mac_style_val = int(mac_style.get("value"), 0)
-            except Exception:
-                mac_style_val = 0
-    return bool(
-        (fs_selection_val & 0x01) or (mac_style_val & 0x02) or (italic_angle_val != 0.0)
-    )
 
 
 def is_italic_binary(font: TTFont) -> bool:

@@ -13,7 +13,7 @@ Default notice (unless -str/--string):
 {year} when --year/--current-year are omitted: head.created, then existing
   nameID 0, then the current calendar year.
 
-Run with -h for full resolution order. Supports TTF, OTF, WOFF, WOFF2, and TTX.
+Run with -h for full resolution order. Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
@@ -21,7 +21,6 @@ import sys
 import argparse
 from pathlib import Path
 
-import xml.etree.ElementTree as ET
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
 from datetime import datetime
@@ -29,7 +28,7 @@ from datetime import datetime
 # ruff: noqa: E402
 
 import FontCore.core_console_styles as cs
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     show_parsing,
@@ -51,46 +50,22 @@ from FontCore.core_name_attribution import (
     describe_copyright_year_source,
     describe_holder_source,
     extract_head_created_year_binary,
-    extract_head_created_year_ttx,
     extract_year_from_copyright,
     is_explicit_rights_holder_override,
     resolve_copyright_year,
     resolve_rights_holder_binary,
-    resolve_rights_holder_ttx,
 )
 from FontCore.core_ttx_table_io import (
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
-    find_namerecord_ttx,
 )
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
 
 # Get the themed console singleton
 console = cs.get_console()
 
 from fontnameid.nameid_common import (
     NO_HOLDER_MESSAGE,
-    adjust_ttx_whitespace as _adjust_ttx_whitespace,
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     preprocess_explicit_syntax,
 )
-
-
-def _existing_copyright_year_ttx(root) -> int | None:
-    name_table = root.find(".//name")
-    if name_table is None:
-        return None
-    nr = find_namerecord_ttx(name_table, 0)
-    if nr is None or not nr.text:
-        return None
-    return extract_year_from_copyright(nr.text)
 
 
 def _existing_copyright_year_binary(font) -> int | None:
@@ -140,26 +115,6 @@ def _build_copyright_notice(
     return construct_copyright(year, holder)
 
 
-def _build_copyright_from_ttx(
-    root,
-    *,
-    holder_override,
-    manual_year,
-    use_current_year,
-) -> str:
-    holder = resolve_rights_holder_ttx(root, holder_override)
-    if holder is None:
-        return None
-    year = resolve_copyright_year(
-        use_current_year=use_current_year,
-        manual_year=manual_year,
-        head_year=extract_head_created_year_ttx(root),
-        existing_copyright_year=_existing_copyright_year_ttx(root),
-        default_year=datetime.now().year,
-    )
-    return construct_copyright(year, holder)
-
-
 def _build_copyright_from_binary(
     font,
     *,
@@ -178,102 +133,6 @@ def _build_copyright_from_binary(
         default_year=datetime.now().year,
     )
     return construct_copyright(year, holder)
-
-
-def process_ttx_file(
-    filepath,
-    designer,
-    created_year,
-    manual_year,
-    use_current_year,
-    string_override=None,
-    dry_run=False,
-    empty_fields_only=False,
-):
-    """Process TTX (XML) file to replace nameID="0" record"""
-    try:
-        if LXML_AVAILABLE:
-            parser = LET.XMLParser(remove_blank_text=False, remove_comments=False)
-            tree = LET.parse(filepath, parser)
-            root = tree.getroot()
-        else:
-            tree = ET.parse(filepath)
-            root = tree.getroot()
-
-        # Priority: string_override → constructed copyright string
-        if string_override:
-            new_name = string_override
-        else:
-            new_name = _build_copyright_from_ttx(
-                root,
-                holder_override=designer,
-                manual_year=manual_year or created_year,
-                use_current_year=use_current_year,
-            )
-            if new_name is None:
-                show_warning(filepath, NO_HOLDER_MESSAGE, dry_run, console)
-                return False
-
-        # Find the name table
-        name_table = root.find(".//name")
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-
-        # Find namerecord with nameID="0"
-        namerecord_0 = name_table.find(
-            './/namerecord[@nameID="0"][@platformID="3"][@platEncID="1"][@langID="0x409"]'
-        )
-
-        file_changed = False
-        if namerecord_0 is not None:
-            # Capture old value before updating
-            old_text = namerecord_0.text.strip() if namerecord_0.text else ""
-            if old_text == new_name:
-                show_unchanged(0, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(0, filepath, old_text, dry_run, console)
-            else:
-                # Format text with proper indentation (newline + 6 spaces)
-                if not dry_run:
-                    namerecord_0.text = f"\n      {new_name}\n    "
-                show_updated(0, filepath, old_text, new_name, dry_run, console)
-                file_changed = True
-        else:
-            # Create new namerecord if it doesn't exist
-            new_record = (
-                LET.Element("namerecord")
-                if LXML_AVAILABLE
-                else ET.Element("namerecord")
-            )
-            new_record.set("nameID", "0")
-            new_record.set("platformID", "3")
-            new_record.set("platEncID", "1")
-            new_record.set("langID", "0x409")
-            if not dry_run:
-                new_record.text = f"\n      {new_name}\n    "
-                _insert_namerecord_in_order(name_table, new_record)
-            show_created(0, filepath, new_name, dry_run, console)
-            file_changed = True
-
-        # Deduplicate and write back only if changes were made
-        if file_changed and not dry_run:
-            deduplicate_namerecords_ttx(name_table, "0", new_name)
-            _adjust_ttx_whitespace(name_table)
-            if LXML_AVAILABLE:
-                tree.write(
-                    filepath, encoding="utf-8", xml_declaration=True, pretty_print=False
-                )
-            else:
-                tree.write(filepath, encoding="utf-8", xml_declaration=True)
-
-        if file_changed:
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        show_error(filepath, f"Error processing TTX file: {e}", dry_run, console)
-        return None
 
 
 def process_binary_font(
@@ -385,34 +244,22 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            designer,
-            created_year,
-            manual_year,
-            use_current_year,
-            string_override,
-            dry_run,
-            empty_fields_only,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            designer,
-            created_year,
-            manual_year,
-            use_current_year,
-            string_override,
-            dry_run,
-            empty_fields_only,
-        )
+    return process_binary_font(
+        filepath,
+        designer,
+        created_year,
+        manual_year,
+        use_current_year,
+        string_override,
+        dry_run,
+        empty_fields_only,
+    )
 
 
 def get_preview_name(
@@ -427,18 +274,6 @@ def get_preview_name(
     try:
         if string_override:
             return string_override
-
-        ext = Path(filepath).suffix.lower()
-
-        if ext == ".ttx":
-            tree = ET.parse(filepath)
-            root = tree.getroot()
-            return _build_copyright_from_ttx(
-                root,
-                holder_override=designer,
-                manual_year=manual_year or created_year,
-                use_current_year=use_current_year,
-            )
 
         font = TTFont(filepath, recalcTimestamp=False)
         try:

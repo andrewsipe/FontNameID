@@ -5,7 +5,7 @@ Font NameID 2 Replacer Script
 Replaces the nameID="2" (Font Subfamily) record in font files.
 Analyzes font metrics to determine subfamily automatically.
 Only allows: Regular, Italic, Bold, Bold Italic
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
@@ -13,7 +13,6 @@ import sys
 import argparse
 from pathlib import Path
 
-import xml.etree.ElementTree as ET
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
 
@@ -22,7 +21,7 @@ from fontTools.ttLib.tables._n_a_m_e import NameRecord
 import FontCore.core_console_styles as cs
 from FontCore.core_filename_parts_parser import parse_filename
 from FontCore.core_name_policies import decide_ribbi
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     show_parsing,
@@ -33,16 +32,10 @@ from FontCore.core_nameid_replacer_base import (
     show_created,
     show_warning,
     show_error,
-    is_variable_font_ttx,
     is_variable_font_binary,
     is_blank_name_value,
 )
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    write_ttx,
-    find_name_table,
-    preserve_low_nameids_in_fvar_stat_ttx,
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
 )
 
@@ -52,21 +45,10 @@ console = cs.get_console()
 from fontnameid.nameid_common import (
     add_weight_override_args,
     apply_weight_override_args,
-    adjust_ttx_whitespace as _adjust_ttx_whitespace,
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     preprocess_explicit_syntax,
 )
 
 # Labels and helpers are now imported from FontCore.core_console_styles
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None
 
 VALID_SUBFAMILIES = {"Regular", "Italic", "Bold", "Bold Italic"}
 
@@ -103,7 +85,7 @@ def print_metrics(metrics, detected_subfamily, override_subfamily=None):
         )
 
 
-def style_signal(filepath, *, font=None, root=None, use_filename_style=False):
+def style_signal(filepath, *, font=None, use_filename_style=False):
     """The style text ID2 reads its name check from.
 
     With -fp it is the filename's style (the filename is the source of truth); otherwise the font's own
@@ -118,44 +100,9 @@ def style_signal(filepath, *, font=None, root=None, use_filename_style=False):
         if font is not None and "name" in font:
             rec = font["name"].getName(17, 3, 1, 0x409)
             return rec.toUnicode().strip() if rec else ""
-        if root is not None:
-            nr = root.find('.//namerecord[@nameID="17"][@platformID="3"][@platEncID="1"][@langID="0x409"]')
-            return (nr.text or "").strip() if nr is not None else ""
     except Exception:
         return ""
     return ""
-
-
-def _int_value(elem, default=0):
-    if elem is None or not elem.get("value"):
-        return default
-    try:
-        return int(elem.get("value"), 0)
-    except (ValueError, TypeError):
-        return default
-
-
-def get_font_metrics_ttx(root, style_text=None):
-    """Decide bold/italic for a TTX file: name, then flags, then italic angle (decide_ribbi)."""
-    italic_angle = None
-    post_table = root.find(".//post")
-    if post_table is not None:
-        angle_elem = post_table.find(".//italicAngle")
-        if angle_elem is not None and angle_elem.get("value"):
-            try:
-                italic_angle = float(angle_elem.get("value"))
-            except (ValueError, TypeError):
-                italic_angle = None
-
-    os2_table = root.find(".//OS_2")
-    fs_selection = _int_value(os2_table.find(".//fsSelection")) if os2_table is not None else 0
-    head_table = root.find(".//head")
-    mac_style = _int_value(head_table.find(".//macStyle")) if head_table is not None else 0
-
-    decision = decide_ribbi(
-        style_text, fs_selection=fs_selection, mac_style=mac_style, italic_angle=italic_angle
-    )
-    return {"is_italic": decision.italic, "is_bold": decision.bold, "notes": list(decision.notes)}
 
 
 def get_font_metrics_binary(font, style_text=None):
@@ -209,189 +156,6 @@ def compute_ribbi_flags(subfamily: str) -> tuple[int, int]:
     if is_italic:
         mac |= 0x02
     return fs_sel, mac
-
-
-def _format_bits_16(value: int) -> str:
-    """Format a 16-bit integer as human-readable 'XXXXXXXX XXXXXXXX'."""
-    bits = f"{value:016b}"
-    return f"{bits[:8]} {bits[8:]}"
-
-
-def _parse_bits_16(value: str) -> int:
-    """Parse a fsSelection/macStyle value that may be in hex (0x...),
-    decimal, or binary 'XXXXXXXX XXXXXXXX' into an int.
-    """
-    if not value:
-        return 0
-    s = str(value).strip()
-    try:
-        if s.startswith("0x") or s.startswith("0X"):
-            return int(s, 16)
-        if len(s) == 17 and s[8] == " " and all(c in "01 " for c in s):
-            return int(s.replace(" ", ""), 2)
-        # Fallback: auto-base int
-        return int(s, 0)
-    except Exception:
-        return 0
-
-
-def process_ttx_file(
-    filepath,
-    subfamily_override,
-    string_override=None,
-    dry_run=False,
-    empty_fields_only=False,
-    use_filename_style=False,
-):
-    """Process TTX (XML) file to replace nameID="2" record"""
-    try:
-        tree, root, using_lxml = load_ttx(filepath)
-        is_vf = is_variable_font_ttx(root)
-        if is_vf:
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Priority: string_override → subfamily_override → detected subfamily
-        if string_override:
-            subfamily = string_override
-        else:
-            # Get font metrics and determine subfamily
-            metrics = get_font_metrics_ttx(
-                root,
-                style_signal(filepath, root=root, use_filename_style=use_filename_style),
-            )
-            detected_subfamily = determine_subfamily(metrics)
-            # Use override if provided, otherwise use detected subfamily
-            subfamily = subfamily_override if subfamily_override else detected_subfamily
-            print_metrics(metrics, detected_subfamily, subfamily)
-
-        # Preserve variable-linked low NameIDs before any change
-        name_table = find_name_table(root)
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-        try:
-            count_pres = preserve_low_nameids_in_fvar_stat_ttx(
-                root, name_table, threshold=17
-            )
-            if count_pres:
-                show_info(
-                    f"Preserved and remapped {cs.fmt_count(count_pres)} reference(s)",
-                    dry_run,
-                    console,
-                )
-        except Exception:
-            pass
-
-        # Find namerecord with nameID="2"
-        namerecord_2 = name_table.find(
-            './/namerecord[@nameID="2"][@platformID="3"][@platEncID="1"][@langID="0x409"]'
-        )
-
-        file_changed = False
-        if namerecord_2 is not None:
-            # Capture old value before updating
-            old_text = namerecord_2.text.strip() if namerecord_2.text else ""
-            if old_text.strip() == subfamily:
-                show_unchanged(2, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(2, filepath, old_text, dry_run, console)
-            else:
-                # Format text with proper indentation (newline + 6 spaces)
-                if not dry_run:
-                    namerecord_2.text = f"\n      {subfamily}\n    "
-                show_updated(2, filepath, old_text, subfamily, dry_run, console)
-                file_changed = True
-        else:
-            # Create new namerecord if it doesn't exist
-            new_record = (
-                LET.Element("namerecord")
-                if LXML_AVAILABLE
-                else ET.Element("namerecord")
-            )
-            new_record.set("nameID", "2")
-            new_record.set("platformID", "3")
-            new_record.set("platEncID", "1")
-            new_record.set("langID", "0x409")
-            if not dry_run:
-                new_record.text = f"\n      {subfamily}\n    "
-                _insert_namerecord_in_order(name_table, new_record)
-            show_created(2, filepath, subfamily, dry_run, console)
-            file_changed = True
-
-        # The style flags follow ID2 even when the name record is already right
-        name_changed = file_changed
-        flags_changed = False
-        fs_bits_set, mac_bits_set = compute_ribbi_flags(subfamily)
-        os2_probe = root.find(".//OS_2")
-        if os2_probe is not None:
-            fs_probe = os2_probe.find(".//fsSelection")
-            cur_fs = _parse_bits_16(fs_probe.get("value")) if fs_probe is not None else 0
-            flags_changed |= ((cur_fs & ~(0x0001 | 0x0020 | 0x0040)) | fs_bits_set) != cur_fs
-        head_probe = root.find(".//head")
-        if head_probe is not None:
-            mac_probe = head_probe.find(".//macStyle")
-            cur_mac = _parse_bits_16(mac_probe.get("value")) if mac_probe is not None else 0
-            flags_changed |= ((cur_mac & ~(0x01 | 0x02)) | mac_bits_set) != cur_mac
-        if flags_changed and not name_changed:
-            show_info(
-                f"Style flags (fsSelection, macStyle) set to match {subfamily}",
-                dry_run,
-                console,
-            )
-        file_changed = name_changed or flags_changed
-
-        # Only save if changes were made
-        if file_changed and not dry_run:
-            if name_changed:
-                # Deduplicate and write back without reformatting (preserve existing whitespace)
-                deduplicate_namerecords_ttx(name_table, 2, subfamily)
-                _adjust_ttx_whitespace(name_table)
-
-            # Update OS/2.fsSelection and head.macStyle to match RIBBI (non-destructive)
-            fs_bits_set, mac_bits_set = compute_ribbi_flags(subfamily)
-
-            # fsSelection: clear only RIBBI bits (italic/bold/regular) then set
-            os2_table = root.find(".//OS_2")
-            if os2_table is not None:
-                fs_sel_elem = os2_table.find(".//fsSelection")
-                if fs_sel_elem is None:
-                    fs_sel_elem = (
-                        LET.SubElement(os2_table, "fsSelection")
-                        if LXML_AVAILABLE
-                        else ET.SubElement(os2_table, "fsSelection")
-                    )
-                    current_fs = 0
-                else:
-                    current_fs = _parse_bits_16(fs_sel_elem.get("value"))
-                mask_clear_fs = 0x0001 | 0x0020 | 0x0040
-                new_fs = (current_fs & ~mask_clear_fs) | fs_bits_set
-                fs_sel_elem.set("value", _format_bits_16(new_fs))
-
-            # macStyle: clear only bold/italic bits then set
-            head_table = root.find(".//head")
-            if head_table is not None:
-                mac_style_elem = head_table.find(".//macStyle")
-                if mac_style_elem is None:
-                    mac_style_elem = (
-                        LET.SubElement(head_table, "macStyle")
-                        if LXML_AVAILABLE
-                        else ET.SubElement(head_table, "macStyle")
-                    )
-                    current_mac = 0
-                else:
-                    current_mac = _parse_bits_16(mac_style_elem.get("value"))
-                mask_clear_mac = 0x01 | 0x02
-                new_mac = (current_mac & ~mask_clear_mac) | mac_bits_set
-                mac_style_elem.set("value", _format_bits_16(new_mac))
-            write_ttx(tree, filepath, using_lxml)
-
-        if file_changed:
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        show_error(filepath, f"Error processing TTX file: {e}", dry_run, console)
-        return None
 
 
 def process_binary_font(
@@ -565,30 +329,20 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            subfamily_override,
-            string_override,
-            dry_run,
-            empty_fields_only,
-            use_filename_style,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            subfamily_override,
-            string_override,
-            dry_run,
-            empty_fields_only,
-            use_filename_style,
-        )
+    return process_binary_font(
+        filepath,
+        subfamily_override,
+        string_override,
+        dry_run,
+        empty_fields_only,
+        use_filename_style,
+    )
 
 
 def process_file_wrapper(filepath, args, dry_run=False, stats=None):
@@ -666,7 +420,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the style name (nameID 2) in font files: Regular, Italic, Bold or Bold Italic, worked out from the font unless you give one",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="+", help="Font files or directories to process")

@@ -4,7 +4,7 @@ Font NameID 1 Replacer Script
 
 Replaces the nameID="1" (Font Family) record in font files.
 Allows customization of family name with optional modifier and style.
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
@@ -27,18 +27,10 @@ from FontCore.core_name_policies import (
     detect_compound_modifier_patterns,
 )
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    write_ttx,
-    find_name_table,
-    find_namerecord_ttx,
-    update_namerecord_ttx,
-    create_or_update_namerecord_ttx,
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
-    preserve_low_nameids_in_fvar_stat_ttx,
     preserve_low_nameids_in_fvar_stat_binary,
 )
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     no_style_skip_reason,
@@ -51,7 +43,6 @@ from FontCore.core_nameid_replacer_base import (
     show_warning,
     show_error,
     show_error_with_context,
-    is_variable_font_ttx,
     is_variable_font_binary,
     clean_variable_family_name,
     resolve_variable_slots_for_replacer,
@@ -70,15 +61,6 @@ from fontnameid.nameid_common import (
     preprocess_explicit_syntax,
 )
 
-
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None
 
 
 def _derive_family_style_from_fp(filepath: str, fp_arg: str | None):
@@ -119,136 +101,6 @@ def construct_family_name(family, modifier, style, slope):
         parts.append(slope)
 
     return " ".join(parts)
-
-
-def process_ttx_file(
-    filepath,
-    family,
-    modifier,
-    style,
-    slope,
-    is_variable=False,
-    variable_family_override=None,
-    variable_slots=None,
-    string_override=None,
-    dry_run=False,
-    compound_warning_data=None,
-    empty_fields_only=False,
-    error_tracker=None,
-):
-    """Process TTX (XML) file to replace nameID="1" record"""
-    try:
-        tree, root, using_lxml = load_ttx(filepath)
-        is_vf = is_variable_font_ttx(root)
-        if is_vf:
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Clean family name if it's a variable font
-        if is_vf:
-            family = clean_variable_family_name(family)
-
-        # Construct family name: string_override → variable slots → variable (legacy) → static
-        if string_override:
-            new_name = string_override
-        elif is_vf and variable_slots is not None:
-            new_name = build_id1(
-                family, None, None, None, is_variable=True, variable_slots=variable_slots
-            )
-        elif is_vf and variable_family_override is not None:
-            new_name = build_id1(
-                family, None, None, None, is_variable=True, variable_family_override=variable_family_override
-            )
-        elif is_vf:
-            new_name = build_id1(family, None, None, None, is_variable=True)
-        elif variable_family_override is not None:
-            base = variable_family_override if variable_family_override else family
-            new_name = base
-        else:
-            new_name = construct_family_name(family, modifier, style, slope)
-
-        name_table = find_name_table(root)
-        if name_table is None:
-            show_warning(filepath, "No name table found", dry_run, console)
-            return False
-
-        if is_vf:
-            try:
-                count_pres = preserve_low_nameids_in_fvar_stat_ttx(
-                    root, name_table, threshold=17
-                )
-                if count_pres:
-                    show_info(
-                        f"Preserved and remapped {count_pres} reference(s)",
-                        dry_run,
-                        console,
-                    )
-            except Exception:
-                pass
-
-        # NFC normalize to precompose any combining marks
-        new_name = normalize_nfc(new_name) or new_name
-
-        file_changed = False
-        existing = find_namerecord_ttx(name_table, 1)
-        if existing is not None:
-            old_text = existing.text.strip() if existing.text else ""
-            if old_text == new_name:
-                show_unchanged(1, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(1, filepath, old_text, dry_run, console)
-            else:
-                if not dry_run:
-                    update_namerecord_ttx(name_table, 1, new_name)
-                show_updated(1, filepath, old_text, new_name, dry_run, console)
-                file_changed = True
-        else:
-            if not dry_run:
-                created, _ = create_or_update_namerecord_ttx(name_table, 1, new_name)
-            else:
-                created = True
-            if created:
-                show_created(1, filepath, new_name, dry_run, console)
-                file_changed = True
-
-        # Only save if changes were made
-        if file_changed and not dry_run:
-            deduplicate_namerecords_ttx(name_table, 1)
-            # TTX CFF/CFF2 name sync after updates
-            try:
-                from FontCore.core_ttx_table_io import sync_cff_names_ttx
-
-                cff_changed = sync_cff_names_ttx(root)
-                if cff_changed:
-                    show_info("CFF name fields updated", dry_run, console)
-            except Exception:
-                pass
-            write_ttx(tree, filepath, using_lxml)
-
-        if file_changed:
-            # Show compound modifier warning before saving
-            if compound_warning_data:
-                show_compound_modifier_warning(
-                    filepath, compound_warning_data, dry_run, console
-                )
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        if error_tracker:
-            error_tracker.add_from_exception(
-                context=ErrorContext.PARSING,
-                exception=e,
-                filepath=filepath,
-                message="Error processing TTX file",
-            )
-        show_error_with_context(
-            filepath,
-            f"Error processing TTX file: {e}",
-            ErrorContext.PARSING,
-            dry_run,
-            console,
-        )
-        return None
 
 
 def process_binary_font(
@@ -419,42 +271,26 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, "Skipping unsupported file", dry_run, console)
         return False
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            family,
-            modifier,
-            style,
-            slope,
-            is_variable,
-            variable_family_override,
-            variable_slots,
-            string_override,
-            dry_run,
-            compound_warning_data,
-            empty_fields_only,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            family,
-            modifier,
-            style,
-            slope,
-            is_variable,
-            variable_family_override,
-            variable_slots,
-            string_override,
-            dry_run,
-            compound_warning_data,
-            empty_fields_only,
-        )
+    return process_binary_font(
+        filepath,
+        family,
+        modifier,
+        style,
+        slope,
+        is_variable,
+        variable_family_override,
+        variable_slots,
+        string_override,
+        dry_run,
+        compound_warning_data,
+        empty_fields_only,
+    )
 
 
 """File collection provided by core_file_collector.collect_font_files"""
@@ -624,7 +460,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the family name (nameID 1) in font files",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="*", help="Font files or directories to process")

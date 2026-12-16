@@ -9,10 +9,8 @@ Provides helper functions to reduce code duplication and ensure consistent styli
 from fontTools.ttLib import TTFont
 import os
 import FontCore.core_console_styles as cs
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS, collect_font_files
+from FontCore.core_file_collector import collect_font_files
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    count_mac_name_records_ttx,
     count_mac_name_records_binary,
 )
 from pathlib import Path
@@ -194,15 +192,9 @@ def check_and_show_mac_records(
 
     for filepath in font_files:
         try:
-            if filepath.lower().endswith(".ttx"):
-                # TTX file
-                tree, root, using_lxml = load_ttx(filepath)
-                count = count_mac_name_records_ttx(root)
-            else:
-                # Binary font file
-                font = TTFont(filepath, recalcTimestamp=False)
-                count = count_mac_name_records_binary(font)
-                font.close()
+            font = TTFont(filepath, recalcTimestamp=False)
+            count = count_mac_name_records_binary(font)
+            font.close()
 
             if count > 0:
                 total_mac_records += count
@@ -224,27 +216,6 @@ def check_and_show_mac_records(
         cs.emit("", console=console)
 
 
-def remove_mac_records_ttx(filepath: str, dry_run: bool = False) -> int:
-    """Remove Mac name records (platformID=1) from TTX file. Returns count of removed records.
-    Raises if the file can't be read or saved, so the caller can report it."""
-    tree, root, using_lxml = load_ttx(filepath)
-    name_table = root.find(".//name")
-    if name_table is None:
-        return 0
-
-    to_remove = [nr for nr in name_table.findall("namerecord") if nr.get("platformID") == "1"]
-
-    if to_remove and not dry_run:
-        for nr in to_remove:
-            name_table.remove(nr)
-        if using_lxml:
-            tree.write(filepath, encoding="utf-8", xml_declaration=True, pretty_print=True)
-        else:
-            tree.write(filepath, encoding="utf-8", xml_declaration=True)
-
-    return len(to_remove)
-
-
 def remove_mac_records_binary(filepath: str, dry_run: bool = False) -> int:
     """Remove Mac name records (platformID=1) from binary font file. Returns count of removed records.
     Raises if the font can't be read or saved, so the caller can report it."""
@@ -263,10 +234,7 @@ def remove_mac_records_binary(filepath: str, dry_run: bool = False) -> int:
 
 def remove_mac_records_from_file(filepath: str, dry_run: bool = False) -> int:
     """Remove Mac name records from a font file. Returns count of removed records."""
-    if filepath.lower().endswith(".ttx"):
-        return remove_mac_records_ttx(filepath, dry_run)
-    else:
-        return remove_mac_records_binary(filepath, dry_run)
+    return remove_mac_records_binary(filepath, dry_run)
 
 
 def prompt_confirmation(
@@ -520,11 +488,6 @@ def show_compound_modifier_warning(
 # ============================================================================
 
 
-def is_variable_font_ttx(root) -> bool:
-    """Check if TTX font has fvar table (indicates variable font)."""
-    return root.find(".//fvar") is not None
-
-
 def is_variable_font_binary(font: TTFont) -> bool:
     """Check if binary font has fvar table (indicates variable font)."""
     return "fvar" in font
@@ -668,7 +631,6 @@ def run_workflow(
     font_files = collect_font_files(
         file_paths,
         recursive,
-        allowed_extensions=SUPPORTED_EXTENSIONS,  # these replacers also edit TTX files
         on_missing=missing_paths.append,
     )
     for missing in missing_paths:

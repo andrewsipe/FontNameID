@@ -5,17 +5,15 @@ Font NameID 3 Replacer Script
 Replaces the nameID="3" record in font files with version;vendor;filename format.
 Extracts version from head table fontRevision and vendor from OS/2 table achVendID.
 Allows overrides for version, vendor, and postscript name.
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
 import sys
 import argparse
 from pathlib import Path
-import xml.etree.ElementTree as ET
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
-import struct
 
 # ruff: noqa: E402
 
@@ -42,39 +40,22 @@ from FontCore.core_name_policies import (
     get_name_string_win_english,
 )
 from FontCore.core_variable_font_detection import (
-    is_variable_font_ttx,
     is_variable_font_binary,
 )
 from FontCore.core_ttx_table_io import (
-    load_ttx,
-    write_ttx,
-    count_mac_name_records_ttx as _count_macintosh_records_ttx,
-    get_stat_elided_fallback_name_ttx,
     get_stat_elided_fallback_name_binary,
-    deduplicate_namerecords_ttx,
     deduplicate_namerecords_binary,
 )
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
+from FontCore.core_file_collector import BINARY_EXTENSIONS
 
 # Get the themed console singleton
 console = cs.get_console()
 
 from fontnameid.nameid_common import (
     get_filename_part,
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     is_italic_binary as _is_italic_binary,
-    is_italic_ttx as _is_italic_ttx,
     preprocess_explicit_syntax,
 )
-# Optional better XML parser that preserves comments/whitespace
-try:
-    from lxml import etree as LET
-
-    LXML_AVAILABLE = True
-except ImportError:
-    LXML_AVAILABLE = False
-    LET = None
-
 
 def _count_macintosh_records_binary(font: TTFont) -> int:
     if "name" not in font:
@@ -103,53 +84,6 @@ def _print_vendor_info(original: str, current: str, dry_run: bool = False) -> No
         show_updated(3, "", original, current, dry_run, console)
     else:
         show_info(f"achVendID: {current}", dry_run, console)
-
-
-def _compute_vendor_ttx(root, vendor_override: str | None) -> tuple[str, bool, str]:
-    """Return (vendor_after, changed, vendor_original). May update XML if override/bad."""
-    vendor_default = "UKWN"
-    os2_table = root.find(".//OS_2")
-    # Read original
-    original_vendor = vendor_default
-    if os2_table is not None:
-        ach_vend_id = os2_table.find(".//achVendID")
-        if ach_vend_id is not None and ach_vend_id.get("value"):
-            vendor_value = ach_vend_id.get("value")
-            if vendor_value:
-                if len(vendor_value) == 4 and not vendor_value.startswith("0x"):
-                    original_vendor = format_vendor_id(
-                        vendor_value.encode("ascii", errors="ignore")
-                    )
-                elif vendor_value.startswith("0x"):
-                    try:
-                        hex_val = int(vendor_value, 16)
-                        vendor_bytes = struct.pack(">I", hex_val)
-                        original_vendor = format_vendor_id(vendor_bytes)
-                    except (ValueError, struct.error):
-                        original_vendor = vendor_default
-
-    # Override wins
-    if vendor_override:
-        if os2_table is not None:
-            ach_vend_id = os2_table.find(".//achVendID")
-            if ach_vend_id is not None:
-                vendor_str = vendor_override[:4].ljust(4)
-                ach_vend_id.set("value", vendor_str)
-        return (
-            format_vendor_id(vendor_override.encode("ascii", errors="ignore")),
-            True,
-            original_vendor,
-        )
-
-    # Auto-fix known bad
-    if is_bad_vendor(original_vendor):
-        if os2_table is not None:
-            ach_vend_id = os2_table.find(".//achVendID")
-            if ach_vend_id is not None:
-                ach_vend_id.set("value", "UKWN")
-        return "UKWN", True, original_vendor
-
-    return original_vendor, False, original_vendor
 
 
 def _compute_vendor_binary(
@@ -181,176 +115,6 @@ def _compute_vendor_binary(
         return "UKWN", True, original_vendor
 
     return original_vendor, False, original_vendor
-
-
-def process_ttx_file(
-    filepath,
-    vendor_override,
-    version_override,
-    postscript_override,
-    fontname_override=None,
-    is_variable: bool = False,
-    variable_family_override: str | None = None,
-    string_override=None,
-    dry_run=False,
-    empty_fields_only=False,
-):
-    """Process TTX (XML) file to replace nameID="3" record"""
-    try:
-        tree, root, using_lxml = load_ttx(filepath)
-        if is_variable_font_ttx(root):
-            show_info("This is a Variable Font", dry_run, console)
-
-        # Hint if Macintosh records are present
-        _maybe_print_mac_hint(filepath, _count_macintosh_records_ttx(root))
-
-        # Extract version from head table or use override
-        if version_override:
-            version = version_override
-        else:
-            version = "1.000"
-            head_table = root.find(".//head")
-            if head_table is not None:
-                font_revision = head_table.find(".//fontRevision")
-                if font_revision is not None and font_revision.get("value"):
-                    try:
-                        version_val = float(font_revision.get("value"))
-                        version = f"{version_val:.3f}"
-                    except (ValueError, TypeError):
-                        version = "1.000"
-
-        # Vendor handling (with bad-vendor normalization and printing)
-        vendor, vendor_changed, vendor_original = _compute_vendor_ttx(
-            root, vendor_override
-        )
-        _print_vendor_info(vendor_original, vendor, dry_run)
-
-        # Get filename using priority (variable overrides others when provided):
-        # variable_family_override → fontname_override → postscript_override → STAT fallback → filename stem
-        if variable_family_override is not None:
-            is_italic = _is_italic_ttx(root)
-            base = variable_family_override if variable_family_override else None
-            filename = sanitize_postscript(
-                f"{base}-{'VariableItalic' if is_italic else 'Variable'}"
-            )
-        elif fontname_override:
-            filename = sanitize_postscript(fontname_override)
-        elif postscript_override:
-            filename = sanitize_postscript(postscript_override)
-        else:
-            fam = None
-            if is_variable_font_ttx(root):
-                # Prefer existing family from name table (ID16 → ID1). Avoid using STAT 'Italic' alone as family.
-                try:
-                    name_tbl = root.find(".//name")
-                    if name_tbl is not None:
-                        for _pref in (16, 1):
-                            for nr in list(name_tbl.findall("namerecord")):
-                                if (
-                                    nr.get("nameID") == str(_pref)
-                                    and nr.get("platformID") == "3"
-                                    and nr.get("platEncID") == "1"
-                                    and nr.get("langID") == "0x409"
-                                ):
-                                    core = (nr.text or "").strip()
-                                    if core:
-                                        fam = core
-                                        break
-                            if fam:
-                                break
-                except Exception:
-                    fam = None
-                if not fam:
-                    # Fallback to STAT elided fallback if it's not a pure slope token
-                    fallback = get_stat_elided_fallback_name_ttx(
-                        root, root.find(".//name")
-                    )
-                    if fallback and fallback.strip().lower() not in {
-                        "italic",
-                        "oblique",
-                        "slanted",
-                    }:
-                        fam = fallback
-                if not fam:
-                    fam = get_filename_part(filepath)
-                # The unique ID carries the house-form stem, like ID6 (see NameID6Replacer)
-                from FontCore.core_nameid_replacer_base import variable_house_stem
-
-                filename = sanitize_postscript(variable_house_stem(filepath) or get_filename_part(filepath))
-            else:
-                fam = get_filename_part(filepath)
-                filename = sanitize_postscript(fam)
-
-        # Priority: string_override → constructed name
-        if string_override:
-            new_name = string_override
-        else:
-            # Construct new name: version;vendor;filename
-            new_name = f"{version};{vendor};{filename}"
-
-        # Find the name table
-        name_table = root.find(".//name")
-        if name_table is None:
-            show_warning(filepath, f"No name table found in {filepath}", False, console)
-            return False
-
-        # Find namerecord with nameID="3"
-        namerecord_3 = name_table.find(
-            './/namerecord[@nameID="3"][@platformID="3"][@platEncID="1"][@langID="0x409"]'
-        )
-
-        file_changed = False
-        if namerecord_3 is not None:
-            # Capture old value before deciding on update
-            old_text = namerecord_3.text.strip() if namerecord_3.text else ""
-            if old_text == new_name:
-                show_unchanged(3, filepath, old_text, dry_run, console)
-            elif empty_fields_only and not is_blank_name_value(old_text):
-                show_unchanged(3, filepath, old_text, dry_run, console)
-            else:
-                # Format text with proper indentation (newline + 6 spaces)
-                namerecord_3.text = f"\n      {new_name}\n    "
-                file_changed = True
-                show_updated(3, filepath, old_text, new_name, dry_run, console)
-        else:
-            # Create new namerecord if it doesn't exist
-            new_record = (
-                LET.Element("namerecord")
-                if LXML_AVAILABLE
-                else ET.Element("namerecord")
-            )
-            new_record.set("nameID", "3")
-            new_record.set("platformID", "3")
-            new_record.set("platEncID", "1")
-            new_record.set("langID", "0x409")
-            new_record.text = f"\n      {new_name}\n    "
-            _insert_namerecord_in_order(name_table, new_record)
-            file_changed = True
-            show_created(3, filepath, new_name, dry_run, console)
-
-        # Only save if changes were made
-        if file_changed:
-            # Deduplicate and write back without reformatting (preserve existing whitespace)
-            deduplicate_namerecords_ttx(name_table, "3", new_name)
-            # Normalize whitespace/tails
-            name_table.text = "\n    "
-            children = [c for c in list(name_table) if c.tag == "namerecord"]
-            total = len(children)
-            for i, child in enumerate(children):
-                child.tail = "\n    " if i < total - 1 else "\n  "
-
-            # Skip saving in dry-run mode
-            if not dry_run:
-                write_ttx(tree, filepath, using_lxml)
-
-            show_saved(filepath, dry_run, console)
-        return file_changed
-
-    except Exception as e:
-        show_error(
-            filepath, f"Error processing TTX file {filepath}: {str(e)}", False, console
-        )
-        return None
 
 
 def process_binary_font(
@@ -529,7 +293,7 @@ def process_file(
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
 
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         show_warning(filepath, f"Skipping unsupported file: {filepath}", False, console)
         return False
 
@@ -539,32 +303,18 @@ def process_file(
 
     show_parsing(filepath, dry_run, console)
 
-    if ext == ".ttx":
-        return process_ttx_file(
-            filepath,
-            vendor_override,
-            version_override,
-            postscript_override,
-            fontname_override,
-            is_variable,
-            variable_family_override,
-            string_override,
-            dry_run,
-            empty_fields_only,
-        )
-    else:
-        return process_binary_font(
-            filepath,
-            vendor_override,
-            version_override,
-            postscript_override,
-            fontname_override,
-            is_variable,
-            variable_family_override,
-            string_override,
-            dry_run,
-            empty_fields_only,
-        )
+    return process_binary_font(
+        filepath,
+        vendor_override,
+        version_override,
+        postscript_override,
+        fontname_override,
+        is_variable,
+        variable_family_override,
+        string_override,
+        dry_run,
+        empty_fields_only,
+    )
 
 
 def get_preview_name(
@@ -578,7 +328,6 @@ def get_preview_name(
 ):
     """Get preview of what the new nameID=3 would be without processing the file"""
     try:
-        ext = Path(filepath).suffix.lower()
         version = "1.000"
         vendor = "UKNW"
         filename = sanitize_postscript(get_filename_part(filepath))
@@ -586,60 +335,25 @@ def get_preview_name(
         if (
             not version_override and not vendor_override
         ):  # Only read file if we need to extract data
-            if ext == ".ttx":
-                tree = ET.parse(filepath)
-                root = tree.getroot()
+            font = TTFont(filepath, recalcTimestamp=False)
 
-                # Extract version from head table
-                head_table = root.find(".//head")
-                if head_table is not None:
-                    font_revision = head_table.find(".//fontRevision")
-                    if font_revision is not None and font_revision.get("value"):
-                        try:
-                            version_val = float(font_revision.get("value"))
-                            version = f"{version_val:.3f}"
-                        except (ValueError, TypeError):
-                            pass
+            # Extract version from head table
+            if "head" in font and hasattr(font["head"], "fontRevision"):
+                try:
+                    version_val = font["head"].fontRevision
+                    version = f"{version_val:.3f}"
+                except (ValueError, TypeError, AttributeError):
+                    pass
 
-                # Extract vendor from OS/2 table
-                os2_table = root.find(".//OS_2")
-                if os2_table is not None:
-                    ach_vend_id = os2_table.find(".//achVendID")
-                    if ach_vend_id is not None and ach_vend_id.get("value"):
-                        vendor_value = ach_vend_id.get("value")
-                        if vendor_value:
-                            if vendor_value.startswith("0x"):
-                                try:
-                                    hex_val = int(vendor_value, 16)
-                                    vendor_bytes = struct.pack(">I", hex_val)
-                                    vendor = format_vendor_id(vendor_bytes)
-                                except (ValueError, struct.error):
-                                    pass
-                            else:
-                                vendor = format_vendor_id(
-                                    vendor_value.encode("ascii", errors="ignore")
-                                )
+            # Extract vendor from OS/2 table
+            if "OS/2" in font and hasattr(font["OS/2"], "achVendID"):
+                try:
+                    vendor_bytes = font["OS/2"].achVendID
+                    vendor = format_vendor_id(vendor_bytes)
+                except (ValueError, TypeError, AttributeError):
+                    pass
 
-            else:
-                font = TTFont(filepath, recalcTimestamp=False)
-
-                # Extract version from head table
-                if "head" in font and hasattr(font["head"], "fontRevision"):
-                    try:
-                        version_val = font["head"].fontRevision
-                        version = f"{version_val:.3f}"
-                    except (ValueError, TypeError, AttributeError):
-                        pass
-
-                # Extract vendor from OS/2 table
-                if "OS/2" in font and hasattr(font["OS/2"], "achVendID"):
-                    try:
-                        vendor_bytes = font["OS/2"].achVendID
-                        vendor = format_vendor_id(vendor_bytes)
-                    except (ValueError, TypeError, AttributeError):
-                        pass
-
-                font.close()
+            font.close()
 
         # Apply overrides
         if version_override:
@@ -650,14 +364,9 @@ def get_preview_name(
             # Build variable filename using per-file italic if available
             is_italic = False
             try:
-                if Path(filepath).suffix.lower() == ".ttx":
-                    tree = ET.parse(filepath)
-                    root = tree.getroot()
-                    is_italic = _is_italic_ttx(root)
-                else:
-                    font = TTFont(filepath, recalcTimestamp=False)
-                    is_italic = _is_italic_binary(font)
-                    font.close()
+                font = TTFont(filepath, recalcTimestamp=False)
+                is_italic = _is_italic_binary(font)
+                font.close()
             except Exception:
                 is_italic = False
             base = variable_family_override if variable_family_override else None
@@ -799,7 +508,7 @@ def main():
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
         description="Set the unique ID (nameID 3) in font files to version;vendor;filename",
-        epilog="Supported formats: TTF, OTF, WOFF, WOFF2, TTX",
+        epilog="Supported formats: TTF, OTF, WOFF, WOFF2",
     )
 
     parser.add_argument("paths", nargs="+", help="Font files or directories to process")

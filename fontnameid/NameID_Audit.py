@@ -29,7 +29,7 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS, collect_font_files
+from FontCore.core_file_collector import BINARY_EXTENSIONS, collect_font_files
 from fontnameid.nameid_common import plural
 from FontCore.core_filename_parts_parser import parse_filename
 from FontCore.core_font_style_dictionaries import (
@@ -228,7 +228,7 @@ def audit_file(
 ) -> None:
     stats.scanned += 1
     ext = Path(filepath).suffix.lower()
-    if ext not in SUPPORTED_EXTENSIONS:
+    if ext not in BINARY_EXTENSIONS:
         return
 
     try:

@@ -3,7 +3,7 @@
 Font NameID 14 Replacer Script
 
 Replaces the nameID="14" (License URL) record in font files.
-Supports TTF, OTF, WOFF, WOFF2, and TTX file formats.
+Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 
 The implementation is shared by NameID8-14 and lives in nameid_string_core.py.
@@ -15,7 +15,6 @@ from fontnameid.nameid_string_core import make_replacer
 
 _api = make_replacer(14)
 
-process_ttx_file = _api.process_ttx_file
 process_binary_font = _api.process_binary_font
 process_file = _api.process_file
 process_files = _api.process_files
