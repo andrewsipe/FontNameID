@@ -1,6 +1,6 @@
 # FontNameID
 
-**Version 0.14.0** · [Docs](https://andrewsipe.github.io/FontNameID/)
+**Version 0.15.0** · [Docs](https://andrewsipe.github.io/FontNameID/)
 
 Every font carries a set of names inside it: the family and style your apps show in their font menus, the full name, the PostScript name, plus copyright, designer and license text. When fonts come from many places, those names are often missing, inconsistent or just wrong.
 
