@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Fixed
+- `batch Clean`, and any batch that only asks to remove records (`batch -dmr fonts/`), no longer runs every replacer afterward. Without `--ids`, batch runs all replacers only when no removal was asked for.
+- `batch LegalClean` removes the license records (IDs 13 and 14). It used to run the ID 14 replacer and remove nothing.
+- Answering no or q at batch's first prompt (before removing records) now stops the run. A batch that only removes records now exits with the removal step's code instead of always reporting success.
+- `audit --collect` into the folder being audited no longer deletes the flagged fonts.
+- `replace` leaves a Mac name record unchanged, with a warning, when the new text has characters Mac records can't hold. It used to write bytes that read back as garbled text.
 - A variable italic whose upright isn't in the run keeps its Italic word when its filename and names say Italic and it leans like the italics its family pairs with uprights in the same folder. A gentle italic of four or five degrees used to measure too flat to stay Italic on its own and was named Upright. Same FontCore decision as FontFixer.
 
 ## [0.13.0] - 2026-11-27

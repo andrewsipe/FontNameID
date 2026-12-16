@@ -138,7 +138,7 @@ PRESETS = {
     "LegalClean": {
         "ids": None,  # No replacer IDs - deletion only
         "flags": [],
-        "deletions": ["--ids", "13", "--ids", "14"],
+        "deletions": ["-dnr", "13", "-dnr", "14"],
     },
     "Core": {"ids": "1,4,6", "flags": [], "deletions": []},
     "Variable": {"ids": "1,4,16,17", "flags": ["-fp"], "deletions": []},
@@ -1055,7 +1055,7 @@ def main():
             "paths", nargs="*", help="Font files or directories to process"
         )
         parser.add_argument(
-            "--ids", type=_split_ids, default="all", help="Comma-separated IDs or 'all'"
+            "--ids", type=_split_ids, default=None, help="comma-separated IDs, or all (default: all; none when the run only removes records)"
         )
         parser.add_argument(
             "-r", "--recursive", action="store_true", help="include subfolders"
@@ -1254,6 +1254,10 @@ def main():
         or args.keep_windows_english
     )
 
+    # No --ids means every replacer, unless the run only asked to remove records
+    if args.ids is None:
+        args.ids = [] if needs_deletion else list(SCRIPT_MODULES.keys())
+
     # Check if this is a deletion-only operation (no replacer IDs)
     is_deletion_only = not args.ids or len(args.ids) == 0
 
@@ -1278,10 +1282,17 @@ def main():
         ).emit(console)
         cs.emit("", console=console)
         deletion_code = _run_deletion_prepass(args)
+        if deletion_code == 2:
+            cs.StatusIndicator("info").add_message(
+                "Canceled. No replacers were run."
+            ).emit(console)
+            sys.exit(2)
         if deletion_code != 0:
             cs.StatusIndicator("warning").add_message(
-                "Deletion pre-pass completed with issues"
+                "Removing name records ran into problems"
             ).emit(console)
+            if is_deletion_only:
+                sys.exit(deletion_code)
         cs.emit("", console=console)
 
         # Add session separator only if we're also running replacers

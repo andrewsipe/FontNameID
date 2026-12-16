@@ -505,6 +505,10 @@ def collect_offenders(
             continue
 
         try:
+            # Collecting into the audited folder: the font is already there; never delete it
+            if target.exists() and target.samefile(src):
+                ok += 1
+                continue
             if target.exists() or target.is_symlink():
                 target.unlink()
             if link:

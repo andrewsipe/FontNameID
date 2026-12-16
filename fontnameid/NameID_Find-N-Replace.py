@@ -253,6 +253,15 @@ def find_replace_in_name_table(
 
             if changed:
                 name_id = record.nameID
+                try:
+                    new_bytes = final_text.encode(record.getEncoding())
+                except (UnicodeEncodeError, LookupError, TypeError):
+                    # Mac records use an older character set; writing other bytes would garble the name
+                    cs.StatusIndicator("warning").add_field("nameID", name_id).add_message(
+                        "Mac name record can't hold the new text, so it was left as is. "
+                        "Remove Mac name records with: fontnameid delete -dmr"
+                    ).emit(cs.get_console())
+                    continue
                 # Generate formatted preview strings for display
                 formatted_old, formatted_new = _generate_preview_strings(
                     original_text, final_text, ops, case_insensitive, use_regex
@@ -263,14 +272,7 @@ def find_replace_in_name_table(
 
                 replacements_made += 1
                 file_changed = True
-                try:
-                    record.string = final_text.encode(record.getEncoding())
-                except Exception:
-                    # fallback: encode as utf-16-be if available
-                    try:
-                        record.string = final_text.encode("utf-16-be")
-                    except Exception:
-                        pass
+                record.string = new_bytes
 
         # Save the font only if changes were made
         if file_changed and not dry_run:
