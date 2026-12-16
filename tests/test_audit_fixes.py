@@ -59,3 +59,10 @@ def test_replace_leaves_a_mac_record_alone_when_the_text_does_not_fit(tmp_path):
     mac = TTFont(font)["name"].getName(1, 1, 0, 0)
     assert mac.toUnicode() == "Probe"  # Mac record left readable
     assert "can't hold" in result.stdout
+
+
+def test_batch_refuses_the_retired_per_id_syntax(tmp_path):
+    font = _build_font(tmp_path / "Probe-Regular.ttf", existing={8: "Original"})
+    result = _fontnameid("batch", "--id8:manufacturer=Acme", "-y", str(font))
+    assert result.returncode == 2  # argparse: unrecognized argument
+    assert _name(font, 8) == "Original"

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Removed
+- `batch` no longer accepts the undocumented per-ID forms: repeated `--ids` groups (`--ids 8 -man Acme --ids 9 -d Jane`) and `--id8:manufacturer=Acme`. The repeated-group form didn't work. Use the normal flags instead (`batch --ids 8,9 -man Acme -d Jane`). The single commands still accept `--idN:` options.
+
 ### Fixed
 - `batch Clean`, and any batch that only asks to remove records (`batch -dmr fonts/`), no longer runs every replacer afterward. Without `--ids`, batch runs all replacers only when no removal was asked for.
 - `batch LegalClean` removes the license records (IDs 13 and 14). It used to run the ID 14 replacer and remove nothing.

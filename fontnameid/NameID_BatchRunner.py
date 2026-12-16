@@ -176,76 +176,6 @@ FLAG_TO_ARGS = {
     "license_url": ["-lu", "--license-url"],
 }
 
-# Flag name mapping for explicit syntax (--idN:flagname=value)
-# Maps various flag name formats to their canonical form
-EXPLICIT_FLAG_MAPPING = {
-    # Manufacturer (ID8)
-    "manufacturer": "-man",
-    "man": "-man",
-    # Designer (ID0, ID7, ID9)
-    "designer": "-d",
-    "d": "-d",
-    # Vendor URL (ID11)
-    "vendor-url": "-vu",
-    "vendor_url": "-vu",
-    "vendorurl": "-vu",
-    "vu": "-vu",
-    # Designer URL (ID12)
-    "designer-url": "-du",
-    "designer_url": "-du",
-    "designerurl": "-du",
-    "du": "-du",
-    # Description (ID10)
-    "description": "-desc",
-    "desc": "-desc",
-    # License (ID13)
-    "license": "-l",
-    "l": "-l",
-    # License URL (ID14)
-    "license-url": "-lu",
-    "license_url": "-lu",
-    "licenseurl": "-lu",
-    "lu": "-lu",
-    # Family (ID1, ID4, ID16)
-    "family": "-f",
-    "f": "-f",
-    # Modifier (ID1, ID4, ID17)
-    "modifier": "-m",
-    "m": "-m",
-    # Style (ID1, ID4, ID17)
-    "style": "-s",
-    "s": "-s",
-    # Slope (ID1, ID4, ID17)
-    "slope": "-sl",
-    "sl": "-sl",
-    # Year (ID0)
-    "year": "-y",
-    "y": "-y",
-    # Subfamily (ID2)
-    "subfamily": "--subfamily",
-    # Vendor (ID3)
-    "vendor": "--vendID",
-    "vid": "-vid",
-    # Version (ID3, ID5)
-    "version": "--version",
-    "vs": "-vs",
-    # PostScript (ID3, ID6)
-    "postscript": "--postscript",
-    "filename": "--postscript",
-    "ps": "-ps",
-    # String override (all IDs)
-    "string": "-str",
-    "str": "-str",
-    # Boolean flags
-    "currentyear": "--current-year",
-    "cy": "-cy",
-    "only-add-missing": "--empty-fields-only",
-    "only_add_missing": "--empty-fields-only",
-    "empty-fields-only": "--empty-fields-only",
-    "empty_fields_only": "--empty-fields-only",
-}
-
-
 def _split_ids(value: str) -> List[int]:
     value = (value or "").strip().lower()
     if value in ("all", "*"):
@@ -266,265 +196,6 @@ def _split_ids(value: str) -> List[int]:
             out.append(n)
             seen.add(n)
     return out
-
-
-def _detect_syntax_mode(argv):
-    """Detect which syntax mode is being used.
-
-    Returns: 'segmented', 'explicit', or 'legacy'
-    Raises: SystemExit if mixed
-    """
-    has_multiple_ids = argv.count("--ids") > 1
-    has_explicit = any(
-        arg.startswith("--id") and ":" in arg and len(arg) > 4 and arg[4].isdigit()
-        for arg in argv
-    )
-
-    if has_multiple_ids and has_explicit:
-        cs.StatusIndicator("error").add_message(
-            "Cannot mix segmented syntax (--ids 8 -man ...) with "
-            "explicit syntax (--id8:manufacturer=...)"
-        ).emit(console)
-        sys.exit(1)
-
-    if has_explicit:
-        return "explicit"
-    elif has_multiple_ids:
-        return "segmented"
-    else:
-        return "legacy"
-
-
-def _find_paths_start(argv, start_pos):
-    """Find where file/directory paths begin.
-
-    Paths are arguments that don't start with '-' and aren't values for flags.
-    """
-    # Flags that are boolean (don't take values)
-    BOOLEAN_FLAGS = {
-        "-r",
-        "--recursive",
-        "-n",
-        "--dry-run",
-        "-yes",
-        "--confirm",
-        "-dmr",
-        "--delete-mac-records",
-        "-fs",
-        "--fontsquirrel",
-        "-kwe",
-        "--keep-windows-english",
-        "--current-year",
-        "--empty-fields-only",
-    }
-
-    # Flags that take optional values
-    OPTIONAL_VALUE_FLAGS = {
-        "-fp",
-        "--filename-parser",
-    }
-
-    i = start_pos
-    while i < len(argv):
-        arg = argv[i]
-
-        # Hit another --ids, paths haven't started
-        if arg == "--ids":
-            return len(argv)
-
-        # Non-flag argument = path
-        if not arg.startswith("-"):
-            return i
-
-        # Skip flag and its value if it takes one
-        if arg in BOOLEAN_FLAGS:
-            i += 1
-        elif arg in OPTIONAL_VALUE_FLAGS:
-            # Optional value flag - check if next arg is a value
-            if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
-                i += 2  # Skip flag and value
-            else:
-                i += 1  # Skip flag only
-        else:
-            i += 2  # Skip flag and value
-
-    return len(argv)
-
-
-def _parse_segmented_syntax(argv):
-    """Parse: --ids 8 -man "A" --ids 9 -d "B" /path
-
-    Returns dict: {
-        'global_flags': [],
-        'per_id_flags': {8: ['-man', 'A'], 9: ['-d', 'B']},
-        'ids': [8, 9],
-        'paths': ['/path']
-    }
-    """
-    ids_positions = [i for i, arg in enumerate(argv) if arg == "--ids"]
-
-    if not ids_positions:
-        raise ValueError("No --ids found in segmented mode")
-
-    result = {"global_flags": [], "per_id_flags": {}, "ids": [], "paths": []}
-
-    # Global flags = everything before first --ids
-    first_ids_pos = ids_positions[0]
-    result["global_flags"] = argv[1:first_ids_pos]
-
-    # Process each --ids segment
-    for idx, ids_pos in enumerate(ids_positions):
-        # Get ID number(s)
-        if ids_pos + 1 >= len(argv):
-            cs.StatusIndicator("error").add_message(
-                f"--ids at position {ids_pos} missing ID value"
-            ).emit(console)
-            sys.exit(1)
-
-        id_value = argv[ids_pos + 1]
-        id_nums = _split_ids(id_value)
-        result["ids"].extend(id_nums)
-
-        # Find segment boundaries
-        if idx + 1 < len(ids_positions):
-            segment_end = ids_positions[idx + 1]
-        else:
-            segment_end = _find_paths_start(argv, ids_pos + 2)
-
-        # Extract flags (between --ids ID and next segment)
-        segment_start = ids_pos + 2
-        segment_flags = argv[segment_start:segment_end]
-
-        # Apply flags to all IDs in this segment
-        for id_num in id_nums:
-            if id_num not in result["per_id_flags"]:
-                result["per_id_flags"][id_num] = []
-            result["per_id_flags"][id_num].extend(segment_flags)
-
-    # Paths = everything after last segment
-    last_segment_end = _find_paths_start(argv, ids_positions[-1] + 2)
-    result["paths"] = argv[last_segment_end:]
-
-    return result
-
-
-def _parse_explicit_syntax(argv):
-    """Parse: --id8:manufacturer="A" --id9:designer="B" /path
-
-    Returns dict: {
-        'global_flags': [],
-        'per_id_flags': {8: ['-man', 'A'], 9: ['-d', 'B']},
-        'ids': [8, 9],
-        'paths': ['/path']
-    }
-    """
-    import re
-
-    result = {"global_flags": [], "per_id_flags": {}, "ids": set(), "paths": []}
-
-    i = 1  # Skip script name
-    while i < len(argv):
-        arg = argv[i]
-
-        # Match --idN:flagname pattern
-        if arg.startswith("--id") and ":" in arg:
-            match = re.match(r"--id(\d+):(.+)", arg)
-            if not match:
-                cs.StatusIndicator("error").add_message(
-                    f"Invalid explicit syntax: {arg}"
-                ).emit(console)
-                sys.exit(1)
-
-            id_num, flag_part = match.groups()
-            id_num = int(id_num)
-
-            if id_num not in SCRIPT_MODULES:
-                cs.StatusIndicator("error").add_message(
-                    f"Invalid ID number: {id_num}"
-                ).emit(console)
-                sys.exit(1)
-
-            result["ids"].add(id_num)
-
-            # Parse value (embedded or next arg)
-            if "=" in flag_part:
-                flag_name, value = flag_part.split("=", 1)
-                value = value.strip('"').strip("'")
-            else:
-                flag_name = flag_part
-                if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
-                    cs.StatusIndicator("error").add_message(
-                        f"Flag {arg} requires a value"
-                    ).emit(console)
-                    sys.exit(1)
-                value = argv[i + 1]
-                i += 1
-
-            # Map flag name to script format
-            normalized = flag_name.lower().replace("-", "_")
-            script_flag = (
-                EXPLICIT_FLAG_MAPPING.get(normalized)
-                or EXPLICIT_FLAG_MAPPING.get(flag_name.lower())
-                or f"--{flag_name}"
-            )
-
-            # Store
-            if id_num not in result["per_id_flags"]:
-                result["per_id_flags"][id_num] = []
-            result["per_id_flags"][id_num].extend([script_flag, value])
-
-        elif arg.startswith("-"):
-            # Global flag
-            result["global_flags"].append(arg)
-            # Check if takes value
-            if arg not in [
-                "-r",
-                "--recursive",
-                "-n",
-                "--dry-run",
-                "-y",
-                "--yes",
-                "-fp",
-                "--filename-parser",
-                "-dmr",
-                "--delete-mac-records",
-                "-fs",
-                "--fontsquirrel",
-                "-kwe",
-                "--keep-windows-english",
-                "--current-year",
-                "--empty-fields-only",
-            ]:
-                if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
-                    result["global_flags"].append(argv[i + 1])
-                    i += 1
-        else:
-            # Path
-            result["paths"].append(arg)
-
-        i += 1
-
-    result["ids"] = sorted(result["ids"])
-    return result
-
-
-def _parse_dual_mode_args(argv):
-    """Detect mode and delegate to appropriate parser.
-
-    Returns parsed dict or None (for legacy mode).
-    """
-    mode = _detect_syntax_mode(argv)
-
-    if mode == "segmented":
-        parsed = _parse_segmented_syntax(argv)
-        parsed["mode"] = "segmented"
-        return parsed
-    elif mode == "explicit":
-        parsed = _parse_explicit_syntax(argv)
-        parsed["mode"] = "explicit"
-        return parsed
-    else:
-        return None  # Use legacy argparse
 
 
 def _validate_args(id_num: int, ns: argparse.Namespace) -> List[str]:
@@ -663,25 +334,7 @@ def _flag_provided(short: str, long: str) -> bool:
 
 
 def _build_args_for_id(id_num: int, ns: argparse.Namespace) -> List[str]:
-    """Build argument list for a specific NameID script.
-
-    Handles both legacy and dual-mode parsing.
-    """
-    # Check for dual-mode
-    if hasattr(ns, "_dual_mode") and ns._dual_mode is not None:
-        dual = ns._dual_mode
-
-        # Combine: global flags + per-ID flags + paths
-        cmd_args = dual["global_flags"].copy()
-
-        if id_num in dual["per_id_flags"]:
-            cmd_args.extend(dual["per_id_flags"][id_num])
-
-        cmd_args.extend(dual["paths"])
-
-        return cmd_args
-
-    # Legacy mode - existing logic
+    """Build the argument list a batch run forwards to one NameID script."""
     args: List[str] = []
     paths = list(ns.paths or [])
 
@@ -761,122 +414,6 @@ def _build_args_for_id(id_num: int, ns: argparse.Namespace) -> List[str]:
     return args
 
 
-def _parse_flags_to_namespace(
-    flag_list: List[str], base_args: argparse.Namespace
-) -> argparse.Namespace:
-    """Parse a list of flag strings into an argparse.Namespace.
-
-    Takes flags like ['-man', 'value', '-R'] and sets corresponding attributes
-    on a namespace object.
-    """
-    # Create a copy of base args
-    args = argparse.Namespace()
-    for attr in dir(base_args):
-        if not attr.startswith("_"):
-            try:
-                setattr(args, attr, getattr(base_args, attr))
-            except (AttributeError, TypeError):
-                pass
-
-    # Parse flags
-    i = 0
-    while i < len(flag_list):
-        flag = flag_list[i]
-
-        # Map flag to attribute name
-        if flag in ["-man", "--manufacturer"]:
-            if i + 1 < len(flag_list):
-                args.manufacturer = flag_list[i + 1]
-                i += 1
-        elif flag in ["--designer"]:
-            if i + 1 < len(flag_list):
-                args.designer = flag_list[i + 1]
-                i += 1
-        elif flag in ["-vu", "--vendor-url"]:
-            if i + 1 < len(flag_list):
-                args.vendor_url = flag_list[i + 1]
-                i += 1
-        elif flag in ["-du", "--designer-url"]:
-            if i + 1 < len(flag_list):
-                args.designer_url = flag_list[i + 1]
-                i += 1
-        elif flag in ["-desc", "--description"]:
-            if i + 1 < len(flag_list):
-                args.description = flag_list[i + 1]
-                i += 1
-        elif flag in ["-l", "--license"]:
-            if i + 1 < len(flag_list):
-                args.license = flag_list[i + 1]
-                i += 1
-        elif flag in ["-lu", "--license-url"]:
-            if i + 1 < len(flag_list):
-                args.license_url = flag_list[i + 1]
-                i += 1
-        elif flag in ["--family"]:
-            if i + 1 < len(flag_list):
-                args.family = flag_list[i + 1]
-                i += 1
-        elif flag in ["-m", "--modifier"]:
-            if i + 1 < len(flag_list):
-                args.modifier = flag_list[i + 1]
-                i += 1
-        elif flag in ["-s", "--style"]:
-            if i + 1 < len(flag_list):
-                args.style = flag_list[i + 1]
-                i += 1
-        elif flag in ["-sl", "--slope"]:
-            if i + 1 < len(flag_list):
-                args.slope = flag_list[i + 1]
-                i += 1
-        elif flag in ["--year"]:
-            if i + 1 < len(flag_list):
-                try:
-                    args.year = int(flag_list[i + 1])
-                except ValueError:
-                    args.year = flag_list[i + 1]
-                i += 1
-        elif flag in ["--subfamily"]:
-            if i + 1 < len(flag_list):
-                args.subfamily = flag_list[i + 1]
-                i += 1
-        elif flag in ["-vid", "--vendID"]:
-            if i + 1 < len(flag_list):
-                args.vendor = flag_list[i + 1]
-                i += 1
-        elif flag in ["-vs", "--version"]:
-            if i + 1 < len(flag_list):
-                args.version = flag_list[i + 1]
-                i += 1
-        elif flag in ["-ps", "--postscript"]:
-            if i + 1 < len(flag_list):
-                args.postscript = flag_list[i + 1]
-                i += 1
-        elif flag in ["-str", "--string"]:
-            if i + 1 < len(flag_list):
-                args.string = flag_list[i + 1]
-                i += 1
-        elif flag in ["--current-year"]:
-            args.current_year = True
-        elif flag in ["--empty-fields-only"]:
-            args.empty_fields_only = True
-        elif flag in ["-fp", "--filename-parser"]:
-            if i + 1 < len(flag_list) and not flag_list[i + 1].startswith("-"):
-                args.filename_parser = flag_list[i + 1]
-                i += 1
-            else:
-                args.filename_parser = ""
-        elif flag in ["-r", "--recursive"]:
-            args.recursive = True
-        elif flag in ["-n", "--dry-run"]:
-            args.dry_run = True
-        elif flag in ["-y", "--yes"]:
-            args.yes = True
-
-        i += 1
-
-    return args
-
-
 def _run_plugin(
     module_name: str, file_paths: List[str], script_args: argparse.Namespace
 ) -> dict:
@@ -894,22 +431,6 @@ def _run_plugin(
     # FUTURE REFACTOR CANDIDATE - Plugin discovery could be automated with module introspection
     try:
         mod = importlib.import_module(f"fontnameid.{module_name}")
-
-        # If using dual-mode, parse per-ID flags into args namespace
-        if hasattr(script_args, "_dual_mode") and script_args._dual_mode is not None:
-            dual = script_args._dual_mode
-            # Get the ID number from module name (e.g., "NameID8Replacer" -> 8)
-            import re
-
-            match = re.search(r"NameID(\d+)", module_name)
-            if match:
-                id_num = int(match.group(1))
-                # Build flag list for this ID (global + per-ID)
-                flag_list = dual["global_flags"].copy()
-                if id_num in dual["per_id_flags"]:
-                    flag_list.extend(dual["per_id_flags"][id_num])
-                # Parse flags into namespace
-                script_args = _parse_flags_to_namespace(flag_list, script_args)
 
         # Call process_files with batch_context=True
         return mod.process_files(file_paths, script_args, batch_context=True)
@@ -946,305 +467,242 @@ def _run_plugin(
 def main():
     sys.argv = _rewrite_deprecated_argv(sys.argv)
 
-    # Try dual-mode parsing first
-    dual_mode_result = _parse_dual_mode_args(sys.argv)
+    parser = argparse.ArgumentParser(
+        description="Run several name replacers in one pass. Each flag goes to the IDs that use it.",
+        epilog=(
+            "IDs 0 to 17, or --ids all. Presets: Names (IDs 1 to 6, 16, 17 from the filenames), "
+            "NamesClean (Names, after removing Mac and FontSquirrel records), Clean (remove Mac and "
+            "FontSquirrel records), LegalClean (remove nameIDs 13 and 14), Core (IDs 1, 4, 6), "
+            "Variable (IDs 1, 4, 16, 17 from the filenames)."
+        ),
+    )
 
-    if dual_mode_result is not None:
-        # Build args namespace manually for dual-mode
-        args = argparse.Namespace()
-        args.ids = dual_mode_result["ids"]
-        args.paths = dual_mode_result["paths"]
+    # Check for preset mode first
+    if len(sys.argv) > 1 and sys.argv[1] in PRESETS:
+        preset_name = sys.argv[1]
+        preset = PRESETS[preset_name]
 
-        # Extract global flags
-        global_flags = dual_mode_result["global_flags"]
-        args.recursive = "-r" in global_flags or "--recursive" in global_flags
-        args.dry_run = "-n" in global_flags or "--dry-run" in global_flags
-        args.yes = "-y" in global_flags or "--yes" in global_flags
-        args.delete_mac_records = (
-            "-dmr" in global_flags or "--delete-mac-records" in global_flags
-        )
-        args.fontsquirrel = "-fs" in global_flags or "--fontsquirrel" in global_flags
-        args.keep_windows_english = (
-            "-kwe" in global_flags or "--keep-windows-english" in global_flags
-        )
-        args.delete_namerecord = []
+        # Build new argv
+        new_argv = [sys.argv[0]] + preset["flags"]
 
-        # Store dual-mode data for _build_args_for_id
-        args._dual_mode = dual_mode_result
+        # Add --ids only if preset has replacer IDs
+        if preset["ids"] is not None:
+            new_argv.extend(["--ids", preset["ids"]])
 
-        # Set defaults for other args that might be checked
-        args.family = None
-        args.modifier = None
-        args.style = None
-        args.slope = None
-        args.designer = None
-        args.year = None
-        args.current_year = False
-        args.vendID = None
-        args.version = None
-        args.postscript = None
-        args.empty_fields_only = "--empty-fields-only" in global_flags
-        # Check for filename_parser flag
-        fp_value = None
-        for i, flag in enumerate(global_flags):
-            if flag in ["-fp", "--filename-parser"]:
-                if i + 1 < len(global_flags) and not global_flags[i + 1].startswith(
-                    "-"
-                ):
-                    fp_value = global_flags[i + 1]
-                else:
-                    fp_value = ""
-                break
-        args.filename_parser = fp_value
-        args.string = None
-        args.subfamily = None
-        args.manufacturer = None
-        args.description = None
-        args.vendor_url = None
-        args.designer_url = None
-        args.license = None
-        args.license_url = None
+        # Add deletions
+        new_argv.extend(preset["deletions"])
 
-        # Skip to processing (don't run argparse)
-    else:
-        # Legacy mode - original argparse code
-        parser = argparse.ArgumentParser(
-            description="Run several name replacers in one pass. Each flag goes to the IDs that use it.",
-            epilog=(
-                "IDs 0 to 17, or --ids all. Presets: Names (IDs 1 to 6, 16, 17 from the filenames), "
-                "NamesClean (Names, after removing Mac and FontSquirrel records), Clean (remove Mac and "
-                "FontSquirrel records), LegalClean (remove nameIDs 13 and 14), Core (IDs 1, 4, 6), "
-                "Variable (IDs 1, 4, 16, 17 from the filenames)."
-            ),
-        )
+        # Add remaining args
+        new_argv.extend(sys.argv[2:])
 
-        # Check for preset mode first
-        if len(sys.argv) > 1 and sys.argv[1] in PRESETS:
-            preset_name = sys.argv[1]
-            preset = PRESETS[preset_name]
+        sys.argv = new_argv
 
-            # Build new argv
-            new_argv = [sys.argv[0]] + preset["flags"]
+        # Build display message
+        display_parts = []
+        if preset["flags"]:
+            display_parts.extend(preset["flags"])
+        if preset["ids"] is not None:
+            display_parts.extend(["--ids", preset["ids"]])
+        if preset["deletions"]:
+            display_parts.extend(preset["deletions"])
 
-            # Add --ids only if preset has replacer IDs
-            if preset["ids"] is not None:
-                new_argv.extend(["--ids", preset["ids"]])
+        cs.StatusIndicator("info").add_message(
+            f"Using '{preset_name}' preset: {' '.join(display_parts)}"
+        ).emit(console)
 
-            # Add deletions
-            new_argv.extend(preset["deletions"])
+    parser.add_argument(
+        "paths", nargs="*", help="Font files or directories to process"
+    )
+    parser.add_argument(
+        "--ids", type=_split_ids, default=None, help="comma-separated IDs, or all (default: all; none when the run only removes records)"
+    )
+    parser.add_argument(
+        "-r", "--recursive", action="store_true", help="include subfolders"
+    )
+    parser.add_argument(
+        "-n",
+        "--dry-run",
+        action="store_true",
+        help="preview only; change nothing",
+    )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="skip the confirmation",
+    )
 
-            # Add remaining args
-            new_argv.extend(sys.argv[2:])
+    # Pre-pass deletion options
+    deleter_group = parser.add_argument_group("remove name records first, before the replacers run")
+    deleter_group.add_argument(
+        "-dmr",
+        "--delete-mac-records",
+        action="store_true",
+        help="first remove all Mac name records (platform 1)",
+    )
+    deleter_group.add_argument(
+        "-fs",
+        "--fontsquirrel",
+        action="store_true",
+        help="first remove the FontSquirrel name records (nameIDs 200, 201, 202, 203, 55555)",
+    )
+    deleter_group.add_argument(
+        "-kwe",
+        "--keep-windows-english",
+        action="store_true",
+        help="first keep only the Windows English name records (platform 3, encoding 1, language 0x409); remove all others",
+    )
+    deleter_group.add_argument(
+        "-dnr",
+        "--delete-namerecord",
+        action="append",
+        default=[],
+        help="first remove these nameIDs (repeatable)",
+    )
 
-            sys.argv = new_argv
+    # Pass-through superset (include ID0/ID3 options as well)
+    parser.add_argument(
+        "--family",
+        help=(
+            "Family name for nameID 1, 4, and 16. For nameID 7 (trademark), "
+            "overrides per-file auto-resolution (nameID 16 → 1 → filename stem)."
+        ),
+    )
+    parser.add_argument(
+        "-m",
+        "--modifier",
+        help="Modifier (e.g., 'Condensed', 'Extended') - used by nameID 1, 4, 17",
+    )
+    parser.add_argument(
+        "-s",
+        "--style",
+        help="Style (e.g., 'Regular', 'Bold', 'Light') - used by nameID 1, 4, 17",
+    )
+    parser.add_argument(
+        "-sl",
+        "--slope",
+        help="Slope (e.g., 'Italic', 'Oblique') - used by nameID 1, 4, 17",
+    )
+    parser.add_argument(
+        "--empty-fields-only",
+        action="store_true",
+        dest="empty_fields_only",
+        help=(
+            "For supported nameIDs: create if missing and fill blank entries only; "
+            "do not overwrite non-blank Windows English text"
+        ),
+    )
+    parser.add_argument(
+        "-fp",
+        "--filename-parser",
+        nargs="?",
+        const="",
+        help="Derive family/style from filenames. With optional value, use that sample path for all files; without value, derive per-file from its own path",
+    )
+    from fontnameid.nameid_common import add_weight_override_args
 
-            # Build display message
-            display_parts = []
-            if preset["flags"]:
-                display_parts.extend(preset["flags"])
-            if preset["ids"] is not None:
-                display_parts.extend(["--ids", preset["ids"]])
-            if preset["deletions"]:
-                display_parts.extend(preset["deletions"])
+    add_weight_override_args(parser)
 
-            cs.StatusIndicator("info").add_message(
-                f"Using '{preset_name}' preset: {' '.join(display_parts)}"
-            ).emit(console)
+    # String override arguments for all scripts
+    parser.add_argument(
+        "-str",
+        "--string",
+        help="Override content with exact string (supersedes all other options). Applies to all nameIDs being processed.",
+    )
 
-        parser.add_argument(
-            "paths", nargs="*", help="Font files or directories to process"
-        )
-        parser.add_argument(
-            "--ids", type=_split_ids, default=None, help="comma-separated IDs, or all (default: all; none when the run only removes records)"
-        )
-        parser.add_argument(
-            "-r", "--recursive", action="store_true", help="include subfolders"
-        )
-        parser.add_argument(
-            "-n",
-            "--dry-run",
-            action="store_true",
-            help="preview only; change nothing",
-        )
-        parser.add_argument(
-            "-y",
-            "--yes",
-            action="store_true",
-            help="skip the confirmation",
-        )
+    # NameID0 (Copyright) and NameID7 (Trademark) share -d/--designer
+    parser.add_argument(
+        "-d",
+        "--designer",
+        help=(
+            "Rights holder for nameID 0 (copyright) and nameID 7 (trademark). "
+            f"{HELP_HOLDER_ARG}"
+        ),
+    )
+    parser.add_argument("--year", help=HELP_COPYRIGHT_YEAR_ARG)
+    parser.add_argument(
+        "--current-year",
+        dest="current_year",
+        action="store_true",
+        help=HELP_COPYRIGHT_CURRENT_YEAR_ARG,
+    )
 
-        # Pre-pass deletion options
-        deleter_group = parser.add_argument_group("remove name records first, before the replacers run")
-        deleter_group.add_argument(
-            "-dmr",
-            "--delete-mac-records",
-            action="store_true",
-            help="first remove all Mac name records (platform 1)",
-        )
-        deleter_group.add_argument(
-            "-fs",
-            "--fontsquirrel",
-            action="store_true",
-            help="first remove the FontSquirrel name records (nameIDs 200, 201, 202, 203, 55555)",
-        )
-        deleter_group.add_argument(
-            "-kwe",
-            "--keep-windows-english",
-            action="store_true",
-            help="first keep only the Windows English name records (platform 3, encoding 1, language 0x409); remove all others",
-        )
-        deleter_group.add_argument(
-            "-dnr",
-            "--delete-namerecord",
-            action="append",
-            default=[],
-            help="first remove these nameIDs (repeatable)",
-        )
+    # NameID2 (Subfamily) specific arguments
+    parser.add_argument(
+        "--subfamily",
+        help="Override auto-detected subfamily for nameID 2 (must be: Regular, Italic, Bold, or Bold Italic)",
+    )
 
-        # Pass-through superset (include ID0/ID3 options as well)
-        parser.add_argument(
-            "--family",
-            help=(
-                "Family name for nameID 1, 4, and 16. For nameID 7 (trademark), "
-                "overrides per-file auto-resolution (nameID 16 → 1 → filename stem)."
-            ),
-        )
-        parser.add_argument(
-            "-m",
-            "--modifier",
-            help="Modifier (e.g., 'Condensed', 'Extended') - used by nameID 1, 4, 17",
-        )
-        parser.add_argument(
-            "-s",
-            "--style",
-            help="Style (e.g., 'Regular', 'Bold', 'Light') - used by nameID 1, 4, 17",
-        )
-        parser.add_argument(
-            "-sl",
-            "--slope",
-            help="Slope (e.g., 'Italic', 'Oblique') - used by nameID 1, 4, 17",
-        )
-        parser.add_argument(
-            "--empty-fields-only",
-            action="store_true",
-            dest="empty_fields_only",
-            help=(
-                "For supported nameIDs: create if missing and fill blank entries only; "
-                "do not overwrite non-blank Windows English text"
-            ),
-        )
-        parser.add_argument(
-            "-fp",
-            "--filename-parser",
-            nargs="?",
-            const="",
-            help="Derive family/style from filenames. With optional value, use that sample path for all files; without value, derive per-file from its own path",
-        )
-        from fontnameid.nameid_common import add_weight_override_args
+    # NameID3 (Unique Identifier) specific arguments
+    parser.add_argument(
+        "-vid",
+        "--vendID",
+        help="4-character vendor ID abbreviation (e.g., 'ADBE') for nameID 3 - also updates OS/2 achVendID",
+    )
+    parser.add_argument(
+        "-vs",
+        "--version",
+        help="Font version string (e.g., '2.100') for nameID 3 and 5",
+    )
+    parser.add_argument(
+        "-ps",
+        "--postscript",
+        help="PostScript font name for nameID 3 and 6 (auto-detected from filename if not provided)",
+    )
 
-        add_weight_override_args(parser)
+    # NameID5 (Version) specific arguments
+    # (uses same --version as NameID3)
 
-        # String override arguments for all scripts
-        parser.add_argument(
-            "-str",
-            "--string",
-            help="Override content with exact string (supersedes all other options). Applies to all nameIDs being processed.",
-        )
+    # NameID6 (PostScript) specific arguments
+    # (uses same --postscript as NameID3)
 
-        # NameID0 (Copyright) and NameID7 (Trademark) share -d/--designer
-        parser.add_argument(
-            "-d",
-            "--designer",
-            help=(
-                "Rights holder for nameID 0 (copyright) and nameID 7 (trademark). "
-                f"{HELP_HOLDER_ARG}"
-            ),
-        )
-        parser.add_argument("--year", help=HELP_COPYRIGHT_YEAR_ARG)
-        parser.add_argument(
-            "--current-year",
-            dest="current_year",
-            action="store_true",
-            help=HELP_COPYRIGHT_CURRENT_YEAR_ARG,
-        )
+    # NameID7 (Trademark): also uses --family (see above) and -d/--designer
 
-        # NameID2 (Subfamily) specific arguments
-        parser.add_argument(
-            "--subfamily",
-            help="Override auto-detected subfamily for nameID 2 (must be: Regular, Italic, Bold, or Bold Italic)",
-        )
+    # NameID8 (Manufacturer) specific arguments
+    parser.add_argument(
+        "-man",
+        "--manufacturer",
+        help="Manufacturer name",
+    )
 
-        # NameID3 (Unique Identifier) specific arguments
-        parser.add_argument(
-            "-vid",
-            "--vendID",
-            help="4-character vendor ID abbreviation (e.g., 'ADBE') for nameID 3 - also updates OS/2 achVendID",
-        )
-        parser.add_argument(
-            "-vs",
-            "--version",
-            help="Font version string (e.g., '2.100') for nameID 3 and 5",
-        )
-        parser.add_argument(
-            "-ps",
-            "--postscript",
-            help="PostScript font name for nameID 3 and 6 (auto-detected from filename if not provided)",
-        )
+    # NameID9 (Designer): -d/--designer sets nameID 9 text when --ids includes 9
 
-        # NameID5 (Version) specific arguments
-        # (uses same --version as NameID3)
+    # NameID10 (Description) specific arguments
+    parser.add_argument(
+        "-desc",
+        "--description",
+        help="Description text",
+    )
 
-        # NameID6 (PostScript) specific arguments
-        # (uses same --postscript as NameID3)
+    # NameID11 (Vendor URL) specific arguments
+    parser.add_argument(
+        "-vu",
+        "--vendor-url",
+        help="Vendor URL",
+    )
 
-        # NameID7 (Trademark): also uses --family (see above) and -d/--designer
+    # NameID12 (Designer URL) specific arguments
+    parser.add_argument(
+        "-du",
+        "--designer-url",
+        help="Designer URL",
+    )
 
-        # NameID8 (Manufacturer) specific arguments
-        parser.add_argument(
-            "-man",
-            "--manufacturer",
-            help="Manufacturer name",
-        )
+    # NameID13 (License Description) specific arguments
+    parser.add_argument(
+        "-l",
+        "--license",
+        help="License description text",
+    )
 
-        # NameID9 (Designer): -d/--designer sets nameID 9 text when --ids includes 9
+    # NameID14 (License URL) specific arguments
+    parser.add_argument(
+        "-lu",
+        "--license-url",
+        help="License URL",
+    )
 
-        # NameID10 (Description) specific arguments
-        parser.add_argument(
-            "-desc",
-            "--description",
-            help="Description text",
-        )
-
-        # NameID11 (Vendor URL) specific arguments
-        parser.add_argument(
-            "-vu",
-            "--vendor-url",
-            help="Vendor URL",
-        )
-
-        # NameID12 (Designer URL) specific arguments
-        parser.add_argument(
-            "-du",
-            "--designer-url",
-            help="Designer URL",
-        )
-
-        # NameID13 (License Description) specific arguments
-        parser.add_argument(
-            "-l",
-            "--license",
-            help="License description text",
-        )
-
-        # NameID14 (License URL) specific arguments
-        parser.add_argument(
-            "-lu",
-            "--license-url",
-            help="License URL",
-        )
-
-        args = parser.parse_args()
-        args._dual_mode = None  # Mark as legacy mode
+    args = parser.parse_args()
 
     # Check if any deleter flags are set
     needs_deletion = (
