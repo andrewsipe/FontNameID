@@ -199,8 +199,8 @@ class NameRecordMatcher:
 
         Examples:
             >>> # Assuming element with nameID="1", platformID="3", etc.
-            >>> matcher = NameRecordMatcher.for_ttx(1)
-            >>> matcher.matches_ttx(element)
+            >>> matcher = NameRecordMatcher.for_ttx(1)  # doctest: +SKIP
+            >>> matcher.matches_ttx(element)  # doctest: +SKIP
             True
         """
         try:
@@ -226,8 +226,8 @@ class NameRecordMatcher:
 
         Examples:
             >>> # Assuming record with nameID=1, platformID=3, etc.
-            >>> matcher = NameRecordMatcher.for_binary(1)
-            >>> matcher.matches_binary(record)
+            >>> matcher = NameRecordMatcher.for_binary(1)  # doctest: +SKIP
+            >>> matcher.matches_binary(record)  # doctest: +SKIP
             True
         """
         try:
@@ -252,8 +252,8 @@ class NameRecordMatcher:
             Matching namerecord elements
 
         Examples:
-            >>> matcher = NameRecordMatcher.for_ttx(1)
-            >>> for nr in matcher.iter_matches_ttx(name_table):
+            >>> matcher = NameRecordMatcher.for_ttx(1)  # doctest: +SKIP
+            >>> for nr in matcher.iter_matches_ttx(name_table):  # doctest: +SKIP
             ...     print(nr.text)
         """
         for element in name_table.findall("namerecord"):
@@ -271,8 +271,8 @@ class NameRecordMatcher:
             Matching name records
 
         Examples:
-            >>> matcher = NameRecordMatcher.for_binary(1)
-            >>> for record in matcher.iter_matches_binary(font["name"]):
+            >>> matcher = NameRecordMatcher.for_binary(1)  # doctest: +SKIP
+            >>> for record in matcher.iter_matches_binary(font["name"]):  # doctest: +SKIP
             ...     print(record.toUnicode())
         """
         for record in name_table.names:
@@ -290,9 +290,9 @@ class NameRecordMatcher:
             First matching element or None
 
         Examples:
-            >>> matcher = NameRecordMatcher.for_ttx(1)
-            >>> nr = matcher.find_first_ttx(name_table)
-            >>> if nr:
+            >>> matcher = NameRecordMatcher.for_ttx(1)  # doctest: +SKIP
+            >>> nr = matcher.find_first_ttx(name_table)  # doctest: +SKIP
+            >>> if nr:  # doctest: +SKIP
             ...     print(nr.text)
         """
         for element in self.iter_matches_ttx(name_table):
@@ -310,9 +310,9 @@ class NameRecordMatcher:
             First matching record or None
 
         Examples:
-            >>> matcher = NameRecordMatcher.for_binary(1)
-            >>> record = matcher.find_first_binary(font["name"])
-            >>> if record:
+            >>> matcher = NameRecordMatcher.for_binary(1)  # doctest: +SKIP
+            >>> record = matcher.find_first_binary(font["name"])  # doctest: +SKIP
+            >>> if record:  # doctest: +SKIP
             ...     print(record.toUnicode())
         """
         for record in self.iter_matches_binary(name_table):
@@ -356,7 +356,7 @@ def find_namerecord_ttx(
     Find first matching TTX namerecord (backward compatible wrapper).
 
     Examples:
-        >>> nr = find_namerecord_ttx(name_table, 1)
+        >>> nr = find_namerecord_ttx(name_table, 1)  # doctest: +SKIP
     """
     matcher = NameRecordMatcher.for_ttx(name_id, pid, eid, lang)
     return matcher.find_first_ttx(name_table)
@@ -373,7 +373,7 @@ def find_namerecord_binary(
     Find first matching binary namerecord (new function).
 
     Examples:
-        >>> record = find_namerecord_binary(font["name"], 1)
+        >>> record = find_namerecord_binary(font["name"], 1)  # doctest: +SKIP
     """
     matcher = NameRecordMatcher.for_binary(name_id, pid, eid, lang)
     return matcher.find_first_binary(name_table)
