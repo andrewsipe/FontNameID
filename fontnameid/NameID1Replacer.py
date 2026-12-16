@@ -11,7 +11,6 @@ Can process single files, multiple files, or entire directories.
 import sys
 import argparse
 from pathlib import Path
-import re
 
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._n_a_m_e import NameRecord
@@ -39,7 +38,7 @@ from FontCore.core_ttx_table_io import (
     preserve_low_nameids_in_fvar_stat_ttx,
     preserve_low_nameids_in_fvar_stat_binary,
 )
-from FontCore.core_file_collector import SUPPORTED_EXTENSIONS, collect_font_files
+from FontCore.core_file_collector import SUPPORTED_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     no_style_skip_reason,
@@ -67,10 +66,7 @@ console = cs.get_console()
 from fontnameid.nameid_common import (
     add_weight_override_args,
     apply_weight_override_args,
-    adjust_ttx_whitespace as _adjust_ttx_whitespace,
     flag_provided as _flag_provided,
-    get_filename_part,
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     preprocess_explicit_syntax,
 )
 

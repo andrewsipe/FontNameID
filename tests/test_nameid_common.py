@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sys
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 from fontnameid.nameid_common import (  # noqa: E402
     adjust_ttx_whitespace,

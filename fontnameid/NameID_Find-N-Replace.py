@@ -77,38 +77,6 @@ def _wrap_replace(text: str) -> str:
     return f"‹{text}›"
 
 
-def _highlight_literal(text: str, needle: str, case_insensitive: bool) -> str:
-    if not needle:
-        return text
-    flags = re.IGNORECASE if case_insensitive else 0
-    pattern = re.compile(re.escape(needle), flags)
-    return pattern.sub(lambda m: _wrap_find(m.group(0)), text)
-
-
-def _preview_regex(
-    original_text: str, pattern_text: str, replacement_text: str, flags: int
-) -> tuple[str, str]:
-    try:
-        rx = re.compile(pattern_text, flags)
-    except re.error:
-        # If pattern is invalid, just return raw values
-        return original_text, replacement_text
-
-    # Highlight matches in original
-    orig_highlight = rx.sub(lambda m: _wrap_find(m.group(0)), original_text)
-
-    # Build new string with highlighted replacement chunks
-    def _repl(m: re.Match) -> str:
-        try:
-            rep = m.expand(replacement_text)
-        except Exception:
-            rep = replacement_text
-        return _wrap_replace(rep)
-
-    new_highlight = rx.sub(_repl, original_text)
-    return orig_highlight, new_highlight
-
-
 def _apply_find_replace_to_name_record(
     original_text: str,
     operations: List[Tuple[str, str]],

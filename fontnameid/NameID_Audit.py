@@ -23,7 +23,6 @@ import csv
 import os
 import re
 import shutil
-import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 
 
 from FontCore.core_name_policies import build_id17, id1_style

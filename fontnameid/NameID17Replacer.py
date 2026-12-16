@@ -68,9 +68,7 @@ console = cs.get_console()
 from fontnameid.nameid_common import (
     add_weight_override_args,
     apply_weight_override_args,
-    adjust_ttx_whitespace as _adjust_ttx_whitespace,
     flag_provided as _flag_provided,
-    insert_namerecord_in_order as _insert_namerecord_in_order,
     preprocess_explicit_syntax,
     rewrite_deprecated_argv as _rewrite_deprecated_argv,
 )

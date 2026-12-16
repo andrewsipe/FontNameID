@@ -591,47 +591,6 @@ def process_file(
         )
 
 
-def get_preview_subfamily(filepath, subfamily_override, string_override=None):
-    """Get preview of what subfamily would be set"""
-    try:
-        # Priority: string_override → subfamily_override → detected
-        if string_override:
-            return {
-                "metrics": None,
-                "detected": "string override",
-                "final": string_override,
-            }
-
-        ext = Path(filepath).suffix.lower()
-
-        if ext == ".ttx":
-            tree = ET.parse(filepath)
-            root = tree.getroot()
-            metrics = get_font_metrics_ttx(root)
-        else:
-            font = TTFont(filepath, recalcTimestamp=False)
-            metrics = get_font_metrics_binary(font)
-            font.close()
-
-        detected_subfamily = determine_subfamily(metrics)
-        final_subfamily = (
-            subfamily_override if subfamily_override else detected_subfamily
-        )
-
-        return {
-            "metrics": metrics,
-            "detected": detected_subfamily,
-            "final": final_subfamily,
-        }
-
-    except Exception:
-        return {
-            "metrics": {"is_italic": False, "is_bold": False},
-            "detected": "Regular",
-            "final": subfamily_override if subfamily_override else "Regular",
-        }
-
-
 def process_file_wrapper(filepath, args, dry_run=False, stats=None):
     """Wrapper function for processing individual files with NameID2 logic"""
     # Process the file

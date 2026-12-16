@@ -78,7 +78,6 @@ console = cs.get_console()
 from fontnameid.nameid_common import (
     NO_HOLDER_MESSAGE,
     adjust_ttx_whitespace as _adjust_ttx_whitespace,
-    get_filename_part,
     insert_namerecord_in_order as _insert_namerecord_in_order,
     preprocess_explicit_syntax,
 )

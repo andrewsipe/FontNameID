@@ -14,7 +14,6 @@ so a value cannot be applied to the wrong ID by changing only the ID number.
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass

@@ -6,8 +6,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-from fontTools.ttLib import TTFont
 
 from test_id2_decision import _names, _prepare
 
