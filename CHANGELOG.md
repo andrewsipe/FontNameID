@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- WOFF2 fonts open on a normal install: the fonttools dependency now includes its WOFF support (brotli). Before, a WOFF2 font failed with a message asking you to install brotli.
+
 ## [0.15.0] - 2026-12-16
 
 FontCore 0.23.0 vendored (see `FontCore/VENDOR.md`).
