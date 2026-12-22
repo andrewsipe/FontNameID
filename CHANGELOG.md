@@ -1,9 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [0.15.1] - 2026-12-22
+
+FontCore 0.23.2 vendored (see `FontCore/VENDOR.md`).
 
 ### Fixed
 - WOFF2 fonts open on a normal install: the fonttools dependency now includes its WOFF support (brotli). Before, a WOFF2 font failed with a message asking you to install brotli.
+- A variable font with a placeholder filename, such as `File 8.ttf`, gets its family from inside the font. Before, its PostScript name became `File-VariableUpright`. A real family in the filename still wins.
 
 ## [0.15.0] - 2026-12-16
 
