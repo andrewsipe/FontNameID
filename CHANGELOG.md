@@ -5,6 +5,10 @@
 ### Added
 - **ID6 (PostScript name):** a variable font also gets a matching prefix for its instance names (ID 25), such as `ProbeVariableItalic`. Without one, the upright and italic files of a family shared a prefix, so their instances could get the same names, in a PDF for example. An older prefix is replaced.
 
+### Changed
+- **ID1 (family name):** a font named Slant, Oblique or similar is now linked to its upright, as an Italic is. `Probe-LightSlant` gets the family name "Probe Light", so the Italic button in an app finds it. The full name and the typographic style keep the word. When an upright has several slanted fonts, one is linked: the one named Italic, then the one with a plain word, then the one that leans forward the least. The others keep their full name in ID1. Run whole families together, because the upright must be in the run.
+- `fontnameid audit --expect-fp` accepts the linked family name.
+
 ## [0.16.0] - 2026-12-23
 
 FontCore 0.27.0 vendored (see `FontCore/VENDOR.md`).

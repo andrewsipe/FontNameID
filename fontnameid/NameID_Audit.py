@@ -47,6 +47,7 @@ from FontCore.core_nameid_replacer_base import (
     is_variable_font_binary,
     resolve_variable_slots_for_replacer,
 )
+from FontCore.core_slope_resolver import _STATIC_WORD
 
 # Single-token slope terms for double-slope detection (exclude lone "reverse";
 # Reverse Italic / Reverse Slanted are handled as compounds below).
@@ -268,6 +269,11 @@ def audit_file(
                 if not want:
                     continue
                 if _names_equivalent(got, want):
+                    continue
+                # The Italic of an upright carries the upright's ID1. The audit reads one font at a time, so it accepts both.
+                if name_id == 1 and "italic" in (_win_name(font, 2) or "").lower() and _names_equivalent(
+                    got, " ".join(w for w in want.split() if not _STATIC_WORD.search(w))
+                ):
                     continue
                 # Older ID1 runs extracted Italic/Slanted first and left "Reverse"
                 # in the family string; that residue is acceptable for Reverse compounds.

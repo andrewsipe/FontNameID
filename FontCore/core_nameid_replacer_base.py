@@ -512,33 +512,39 @@ def clean_variable_family_name(family: str) -> str:
 
 
 _SLOPE_DECISIONS: dict = {}
-_BATCH_SLOPES: tuple = ([], ({}, 0, 0))  # (fonts, their decisions)
+_ITALIC_LINKS: dict = {}
+_BATCH_SLOPES: tuple = ([], ({}, 0, 0, {}))  # (fonts, their decisions)
 
 
-def set_slope_decisions(decisions: Optional[dict]) -> None:
-    """The run's family-wide slope decisions (path -> "italic" | "upright"), from ``core_slope_resolver``."""
-    global _SLOPE_DECISIONS
-    _SLOPE_DECISIONS = dict(decisions or {})
+def set_slope_decisions(decisions: Optional[dict], links: Optional[dict] = None) -> None:
+    """The run's family-wide slope decisions (path -> "italic" | "upright") and its ``italic_links``, from ``core_slope_resolver``."""
+    global _SLOPE_DECISIONS, _ITALIC_LINKS
+    _SLOPE_DECISIONS, _ITALIC_LINKS = dict(decisions or {}), dict(links or {})
 
 
 def slope_decision_for(filepath: str) -> Optional[str]:
     return _SLOPE_DECISIONS.get(os.path.abspath(str(filepath)))
 
 
-def resolve_run_slope_decisions(font_files: list) -> tuple[dict, int, int]:
+def linked_upright(filepath: str) -> Optional[str]:
+    """The upright whose Italic this font is, so both get the same short family name. None when it has a name of its own."""
+    return _ITALIC_LINKS.get(os.path.abspath(str(filepath)))
+
+
+def resolve_run_slope_decisions(font_files: list) -> tuple[dict, int, int, dict]:
     """Decide Upright or Italic for the fonts of this run together, so a font and its partner are compared.
 
-    Returns (decisions the replacers may act on, pairs matched, fonts left to their own tables). A font the resolver flags,
+    Returns (decisions the replacers may act on, pairs matched, fonts left to their own tables, italic -> its linked upright). A font the resolver flags,
     or that has a free slope axis, is not in the decisions. Never raises: with no decisions the replacers read the tables
     as before."""
     try:
         from concurrent.futures import ProcessPoolExecutor
 
-        from FontCore.core_slope_resolver import clear_decisions, gather_evidence, resolve_slopes
+        from FontCore.core_slope_resolver import clear_decisions, gather_evidence, italic_links, resolve_slopes
 
         paths = [str(p) for p in font_files if str(p).lower().endswith((".ttf", ".otf", ".woff", ".woff2"))]
         if not paths:
-            return {}, 0, 0
+            return {}, 0, 0, {}
         if len(paths) > 64:
             with ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as executor:
                 evidence = list(executor.map(gather_evidence, paths, chunksize=32))
@@ -546,9 +552,10 @@ def resolve_run_slope_decisions(font_files: list) -> tuple[dict, int, int]:
             evidence = [gather_evidence(p) for p in paths]
         decisions = resolve_slopes(evidence)
         pairs = sum(1 for d in decisions if d.role == "pair" and not d.review) // 2
-        return clear_decisions(decisions), pairs, sum(1 for d in decisions if d.review)
+        links = {os.path.abspath(p): q for p, q in italic_links(evidence, decisions).items()}
+        return clear_decisions(decisions), pairs, sum(1 for d in decisions if d.review), links
     except Exception:
-        return {}, 0, 0
+        return {}, 0, 0, {}
 
 
 def variable_house_stem(filepath: str) -> Optional[str]:
@@ -650,8 +657,8 @@ def run_workflow(
     global _BATCH_SLOPES
     if not batch_context or _BATCH_SLOPES[0] != font_files:
         _BATCH_SLOPES = (list(font_files), resolve_run_slope_decisions(font_files))
-    decided, pairs_matched, left_alone = _BATCH_SLOPES[1]
-    set_slope_decisions(decided)
+    decided, pairs_matched, left_alone, links = _BATCH_SLOPES[1]
+    set_slope_decisions(decided, links)
 
     # Display header
     show_workflow_header(title, name_id, description, console)

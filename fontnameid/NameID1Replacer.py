@@ -34,6 +34,7 @@ from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
     short_style_name,
+    linked_upright,
     no_style_skip_reason,
     show_parsing,
     show_saved,
@@ -360,6 +361,9 @@ def process_files(file_paths, script_args, batch_context=False):
         fp_family, fp_style = _derive_family_style_from_fp(
             filepath, "" if (args.filename_parser is not None) else None
         )
+        upright = linked_upright(filepath) if args.filename_parser is not None else None
+        if upright:  # its Italic: nameID 1 is the upright's, and nameID 2 tells them apart
+            fp_style = _derive_family_style_from_fp(upright, "")[1] or "Regular"
 
         # Replicate original logic exactly
         use_family = (
@@ -375,8 +379,8 @@ def process_files(file_paths, script_args, batch_context=False):
         # Apply name policies for ID1 (same as original version)
         if not args.string:
             # ID1 policy: drop only the exact words Regular, Italic and Bold from the style (and the
-            # slope flag); every other word, including Oblique, Cursive and Backslanted, stays. Italic stays too when
-            # nameID 2 won't say it.
+            # slope flag); every other word stays, so an Oblique that isn't linked to an upright keeps its word. Italic
+            # stays too when nameID 2 won't say it.
             words = " ".join(p for p in (use_style, args.slope) if p)
             norm_style = id1_style(words, italic="italic" not in words.lower().split() or _short_name_says_italic(filepath))
             norm_slope = None

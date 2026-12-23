@@ -43,6 +43,7 @@
       <tbody>
         <tr><td><code>Probe-Regular</code></td><td>Probe</td><td>Regular</td><td>Probe Regular</td><td>Regular</td></tr>
         <tr><td><code>Probe-BoldItalic</code></td><td>Probe</td><td>Bold Italic</td><td>Probe Bold Italic</td><td>Bold Italic</td></tr>
+        <tr><td><code>Probe-LightSlant</code></td><td>Probe Light</td><td>Italic</td><td>Probe Light Slant</td><td>Light Slant</td></tr>
         <tr><td><code>Probe-Semibold</code></td><td>Probe Semibold</td><td>Regular</td><td>Probe Semibold</td><td>Semibold</td></tr>
       </tbody>
     </table>
@@ -50,6 +51,12 @@
       The style (ID 2) is Bold when the style has the word Bold. It is Italic when the font leans away from the upright of its family. If the
       run has no upright, the font must be named Italic and lean 3° or more. Run whole families together for the best answer.
       <a href="https://github.com/andrewsipe/FontFixer">FontFixer</a> decides the same way.
+    </p>
+    <p>
+      Each upright is linked to one italic: both get the same family name (ID 1), so the Italic button in an app finds it. A word like Slant or
+      Oblique is then only in the full name and the typographic style. When an upright has several slanted fonts, the one named Italic is
+      linked, then the one with a plain word such as Slant, then the one that leans forward the least. The others keep their word in ID 1, and so does
+      a slanted font whose upright isn't in the run.
     </p>
     <p>
       “Italic” stays in the family name (ID 1) when the font isn't an Italic, so it can't share its names with its upright. Fonts that still

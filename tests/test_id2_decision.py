@@ -65,6 +65,15 @@ def test_other_slope_words_stay_in_id1_and_make_id2_italic(tmp_path, stem, angle
     assert _names(font) == (id1, id2, id4, id17)
 
 
+def test_the_italic_of_an_upright_gets_its_short_family_name_and_the_others_keep_theirs(tmp_path):
+    fonts = {s: _prepare(tmp_path / f"Probe-{s}.ttf", angle=a) for s, a in {"Light": 0.0, "LightSlant": -10.0, "LightSuperSlant": -20.0}.items()}
+    _batch(tmp_path, ids="1,2,4,16,17")
+    assert _names(fonts["Light"]) == ("Probe Light", "Regular", "Probe Light", "Light")
+    assert _names(fonts["LightSlant"]) == ("Probe Light", "Italic", "Probe Light Slant", "Light Slant")
+    id1, id2, *_ = _names(fonts["LightSuperSlant"])
+    assert id2 == "Italic" and id1.startswith("Probe Light ") and id1.endswith("Slant")
+
+
 def test_an_italic_that_does_not_lean_and_has_no_upright_is_regular_and_keeps_the_word_in_id1(tmp_path):
     font = _prepare(tmp_path / "Probe-Italic.ttf", angle=0.0, fs=FS_ITALIC, mac=2)
     _run(font)
