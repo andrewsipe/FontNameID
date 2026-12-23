@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.17.0] - 2026-12-23
+
+FontCore 0.28.0 vendored (see `FontCore/VENDOR.md`).
 
 ### Added
 - **ID6 (PostScript name):** a variable font also gets a matching prefix for its instance names (ID 25), such as `ProbeVariableItalic`. Without one, the upright and italic files of a family shared a prefix, so their instances could get the same names, in a PDF for example. An older prefix is replaced.
