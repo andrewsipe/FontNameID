@@ -12,6 +12,10 @@
 ### Added
 - ID2 lists the fonts that end up with the same family name and style name.
 
+### Fixed
+- On Python 3.10 and 3.11, a mistyped short option is refused, as on newer versions. Before, `-d` was read as `-dmr`, which deletes Mac name records.
+- On Python 3.10, the Windows English name is read before the Mac one, as on newer versions.
+
 ## [0.15.2] - 2026-12-22
 
 FontCore 0.24.0 vendored (see `FontCore/VENDOR.md`).

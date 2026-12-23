@@ -15,6 +15,7 @@ arguments go to the underlying script unchanged; run ``fontnameid <target> -h``.
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import sys
 from typing import List, Optional
@@ -83,6 +84,21 @@ def _usage() -> str:
         "  fontnameid audit fonts/",
     ]
     return "\n".join(lines)
+
+
+def _refuse_short_flag_abbreviations() -> None:
+    """Python 3.10 and 3.11 read -d as short for -dmr even with allow_abbrev=False. Python 3.12 doesn't."""
+    original = argparse.ArgumentParser._get_option_tuples
+
+    def exact(self, typed):
+        found = original(self, typed)
+        return found if self.allow_abbrev else [f for f in found if f[1] == typed or not f[1].startswith(typed)]
+
+    argparse.ArgumentParser._get_option_tuples = exact
+
+
+if sys.version_info < (3, 12):
+    _refuse_short_flag_abbreviations()
 
 
 def _module_for(target: str) -> Optional[str]:
