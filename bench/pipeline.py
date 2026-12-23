@@ -3,7 +3,7 @@
 
 Stages (each runs the installed command, on a copy under bench/_data/pipe_*/):
   1  filenametools check          read-only report of names that need a look
-  2  filenametools cleaner        light workflow, abbreviation expansion off (renames files)
+  2  filenametools pipeline       normalize, regular, reorder (renames files)
   3  fontfixer --handlers os2,style
   4  fontnameid batch  -fp        IDs 1, 2, 4, 16, 17
   5  fontfixer --handlers os2,style   (second look: does it undo what fontnameid set?)
@@ -11,7 +11,7 @@ Stages (each runs the installed command, on a copy under bench/_data/pipe_*/):
 
 For every stage the bench records names, flags and angle per font, then reports what each stage changed and where
 a later tool reverted an earlier one. It finishes by scoring the gates on the final names, using the filenames as
-they are after stage 2 (the cleaner may rename files, so the gates read the cleaned names).
+they are after stage 2 (it renames files, so the gates read the cleaned names).
 
     python bench/pipeline.py ROOT --harvest bench/_data/harvest_sample.csv [--limit N] [--out bench/_data/pipe_intake]
 
@@ -89,7 +89,6 @@ def main() -> int:
     ap.add_argument("--harvest", type=Path, default=Path("bench/_data/harvest_sample.csv"))
     ap.add_argument("--out", type=Path, default=Path("bench/_data/pipe_intake"))
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--workflow", default="light", help="filenametools cleaner workflow (default: light)")
     args = ap.parse_args()
 
     rows = list(csv.DictReader(open(args.harvest, encoding="utf-8")))
@@ -119,10 +118,10 @@ def main() -> int:
     codes = {m.group(1): int(m.group(2)) for m in re.finditer(r"^([a-z-]+): (\d+) files?$", check_text, re.M)}
     say(f"\n[1 check] {flagged.group(2) if flagged else '?'} of {len(rows)} need a look: " + ", ".join(f"{k} {v}" for k, v in codes.items()))
 
-    # stage 2: cleaner (renames) -> map each font to its new path by content
+    # stage 2: filenametools pipeline (renames) -> map each font to its new path by content
     before_paths = {r["rel_path"]: r["rel_path"] for r in rows}
     timings["clean"] = run(
-        ["filenametools", "cleaner", "-r", "--workflow", args.workflow, "--no-expand-abbrev", str(work)],
+        ["filenametools", "pipeline", "-r", "--no-preview", str(work)],
         args.out / "2_clean.log",
     )
     now = defaultdict(list)
@@ -141,7 +140,7 @@ def main() -> int:
                 paths[o] = news.pop(0)
     renamed = {o: n for o, n in paths.items() if o != n}
     lost = [r["rel_path"] for r in rows if r["rel_path"] not in paths]
-    say(f"\n[2 clean] {len(renamed)} of {len(rows)} files renamed ({args.workflow} workflow, abbreviations untouched); {len(lost)} could not be matched")
+    say(f"\n[2 clean] {len(renamed)} of {len(rows)} files renamed; {len(lost)} could not be matched")
     for o, n in list(renamed.items())[:6]:
         say(f"     {Path(o).name}  ->  {Path(n).name}")
 
