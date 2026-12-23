@@ -1,8 +1,8 @@
-"""End to end: ID1 keeps unlisted slope words; ID2 is decided by name, flag, then italic angle; flags follow.
+"""End to end: ID1 keeps unlisted slope words; ID2 is decided by the name; flags follow.
 
 House convention (DECISIONS.md, Q7 revisited): names carry whatever the filename says; ID2 is one of Regular,
-Italic, Bold, Bold Italic. The word Bold or Italic decides; an italic angle outside +-2 degrees (forward or back)
-makes a face Italic; usWeightClass is not used; fsSelection and macStyle are rewritten to match ID2.
+Italic, Bold, Bold Italic. The word Bold decides, and so does a slope word (Italic, Oblique, Cursive, ...) whatever the italic
+angle; usWeightClass is not used; fsSelection and macStyle are rewritten to match ID2.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def _flags(font: Path) -> tuple[int, int, int, int, int]:
         ("Probe-LightOblique", -10.0, "Probe Light Oblique", "Italic", "Probe Light Oblique", "Light Oblique"),
     ],
 )
-def test_unlisted_slopes_stay_in_id1_and_the_angle_makes_id2_italic(tmp_path, stem, angle, id1, id2, id4, id17):
+def test_other_slope_words_stay_in_id1_and_make_id2_italic(tmp_path, stem, angle, id1, id2, id4, id17):
     font = _prepare(tmp_path / f"{stem}.ttf", angle=angle)
     _run(font)
     assert _names(font) == (id1, id2, id4, id17)
@@ -73,9 +73,9 @@ def test_a_name_that_says_italic_wins_over_a_flat_angle(tmp_path):
     assert _names(font) == ("Probe", "Italic", "Probe Regular Italic", "Regular Italic")
 
 
-@pytest.mark.parametrize("angle, id2", [(1.9, "Regular"), (-1.9, "Regular"), (2.0, "Italic"), (-2.0, "Italic")])
-def test_the_two_degree_floor(tmp_path, angle, id2):
-    font = _prepare(tmp_path / "Probe-Oblique.ttf", angle=angle)
+@pytest.mark.parametrize("stem, angle, id2", [("Probe-Oblique", 0.0, "Italic"), ("Probe-Oblique", -12.0, "Italic"), ("Probe-Light", -12.0, "Regular")])
+def test_the_angle_never_decides_when_the_name_has_a_style(tmp_path, stem, angle, id2):
+    font = _prepare(tmp_path / f"{stem}.ttf", angle=angle)
     _run(font, ids=(2,))
     assert _names_id2(font) == id2
 

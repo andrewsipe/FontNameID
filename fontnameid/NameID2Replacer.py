@@ -435,7 +435,7 @@ def main():
         "-sf",
         "--subfamily",
         choices=list(VALID_SUBFAMILIES),
-        help="style name to write (choices: %(choices)s). If you don't give one, it comes from the filename style (the word Bold or Italic), then the font's flags, then its italic angle",
+        help="style name to write (choices: %(choices)s). If you don't give one, it comes from the filename style (the word Bold, or a slope word such as Italic or Oblique), then the font's flags, then its italic angle",
     )
 
     parser.add_argument(
@@ -464,7 +464,7 @@ def main():
         "-fp",
         "--filename-parser",
         action="store_true",
-        help="use each filename's style (the word Bold or Italic) when deciding",
+        help="use each filename's style (the word Bold, or a slope word such as Italic or Oblique) when deciding",
     )
 
     parser.add_argument(
