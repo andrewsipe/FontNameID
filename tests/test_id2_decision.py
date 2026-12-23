@@ -1,8 +1,7 @@
-"""End to end: ID1 keeps unlisted slope words; ID2 is decided by the name; flags follow.
+"""End to end: ID1 keeps unlisted slope words; ID2 is Regular, Italic, Bold or Bold Italic; flags follow.
 
-House convention (DECISIONS.md, Q7 revisited): names carry whatever the filename says; ID2 is one of Regular,
-Italic, Bold, Bold Italic. The word Bold decides, and so does a slope word (Italic, Oblique, Cursive, ...) whatever the italic
-angle; usWeightClass is not used; fsSelection and macStyle are rewritten to match ID2.
+FontCore DECISIONS.md, "Policy: Regular, Italic and Bold": the word Bold decides Bold. The run's comparison decides Italic, or the
+name and the lean together when the run has no upright. The stored flags, angle and usWeightClass are never asked.
 """
 
 from __future__ import annotations
@@ -21,8 +20,7 @@ FS_ITALIC, FS_BOLD, FS_REGULAR = 0x01, 0x20, 0x40
 
 
 def _prepare(path: Path, *, angle=0.0, weight=400, fs=0, mac=0) -> Path:
-    font = TTFont(_build_font(path), recalcTimestamp=False)
-    font["post"].italicAngle = angle
+    font = TTFont(_build_font(path, angle=angle), recalcTimestamp=False)
     font["OS/2"].usWeightClass = weight
     font["OS/2"].fsSelection = fs
     font["head"].macStyle = mac
@@ -67,14 +65,22 @@ def test_other_slope_words_stay_in_id1_and_make_id2_italic(tmp_path, stem, angle
     assert _names(font) == (id1, id2, id4, id17)
 
 
-def test_a_name_that_says_italic_wins_over_a_flat_angle(tmp_path):
-    font = _prepare(tmp_path / "Probe-Italic.ttf", angle=0.0)
+def test_an_italic_that_does_not_lean_and_has_no_upright_is_regular_and_keeps_the_word_in_id1(tmp_path):
+    font = _prepare(tmp_path / "Probe-Italic.ttf", angle=0.0, fs=FS_ITALIC, mac=2)
     _run(font)
-    assert _names(font) == ("Probe", "Italic", "Probe Regular Italic", "Regular Italic")
+    assert _names(font) == ("Probe Italic", "Regular", "Probe Regular Italic", "Regular Italic")
 
 
-@pytest.mark.parametrize("stem, angle, id2", [("Probe-Oblique", 0.0, "Italic"), ("Probe-Oblique", -12.0, "Italic"), ("Probe-Light", -12.0, "Regular")])
-def test_the_angle_never_decides_when_the_name_has_a_style(tmp_path, stem, angle, id2):
+def test_the_run_compares_a_font_with_its_upright_and_lists_fonts_that_share_a_place(tmp_path):
+    fonts = {s: _prepare(tmp_path / f"Probe-{s}.ttf", angle=a) for s, a in {"Bold": 0.0, "BoldItalic": 0.0, "BoldTurbo": -9.0, "BoldItalicTurbo": -9.0}.items()}
+    _batch(tmp_path)
+    assert {s: _names_id2(f) for s, f in fonts.items()} == {"Bold": "Bold", "BoldItalic": "Bold Italic", "BoldTurbo": "Bold Italic", "BoldItalicTurbo": "Bold Italic"}
+    text = " ".join(_batch(tmp_path).split())
+    assert "Probe Turbo, Bold Italic: Probe-BoldItalicTurbo.ttf, Probe-BoldTurbo.ttf" in text and "Probe, Bold:" not in text
+
+
+@pytest.mark.parametrize("stem, angle, id2", [("Probe-Oblique", 0.0, "Regular"), ("Probe-Oblique", -12.0, "Italic"), ("Probe-Light", -12.0, "Regular")])
+def test_with_no_upright_the_name_and_the_lean_must_agree(tmp_path, stem, angle, id2):
     font = _prepare(tmp_path / f"{stem}.ttf", angle=angle)
     _run(font, ids=(2,))
     assert _names_id2(font) == id2
@@ -116,12 +122,13 @@ def test_fsselection_and_macstyle_are_set_together_from_id2(tmp_path, stem, angl
     assert _flags(font) == expected_flags
 
 
-def _batch(directory: Path, ids: str = "1,2,4,16,17") -> None:
+def _batch(directory: Path, ids: str = "1,2,4,16,17") -> str:
     result = subprocess.run(
         [sys.executable, "-m", "fontnameid", "batch", "--ids", ids, "-fp", "-y", "-r", "--", str(directory)],
         capture_output=True, text=True, cwd=ROOT, timeout=300,
     )
     assert result.returncode == 0, result.stdout[-500:] + result.stderr[-500:]
+    return result.stdout
 
 
 def test_batch_reads_the_filename_for_id2_and_is_idempotent(tmp_path):

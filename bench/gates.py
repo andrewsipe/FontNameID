@@ -21,7 +21,6 @@ from FontCore.core_font_style_dictionaries import (  # noqa: E402
     has_weight_word,
     unknown_weight_candidates,
 )
-from FontCore.core_name_policies import ITALIC_ANGLE_FLOOR  # noqa: E402
 from FontCore.core_filename_parts_parser import parse_filename  # noqa: E402
 from patterns import shape  # noqa: E402
 
@@ -114,9 +113,9 @@ def main(data: Path, harvest_name: str = "harvest_sample.csv", work_name: str = 
     gate("G5b", "every style word in the filename reaches ID17", bad, len(static),
          [f"{h['stem']}: lost {l} -> ID17 {r['id17']!r}" for h, r, l in bad])
 
-    # G6 ID1 has none of Regular / Italic / Bold
-    bad = [(h, r) for h, r in static if set(toks(r["id1"])) & {"regular", "italic", "bold"}]
-    gate("G6", "ID1 holds none of Regular, Italic, Bold", bad, len(static), [f"{h['stem']}: ID1 {r['id1']!r}" for h, r in bad])
+    # G6 ID1 has none of Regular / Italic / Bold, but Italic stays when ID2 doesn't say it
+    bad = [(h, r) for h, r in static if set(toks(r["id1"])) & ({"regular", "bold"} | ({"italic"} if "Italic" in r["id2"] else set()))]
+    gate("G6", "ID1 holds neither Regular nor Bold, nor an Italic that ID2 says", bad, len(static), [f"{h['stem']}: ID1 {r['id1']!r}" for h, r in bad])
 
     # G7 alone == whole
     whole = {k: v for k, v in res.items()}
@@ -129,19 +128,11 @@ def main(data: Path, harvest_name: str = "harvest_sample.csv", work_name: str = 
     gate("G7", "a font run alone gets the same names as in the whole run", bad, len(alone),
          [f"{Path(a['rel_path']).stem}: {d} {a[d[0]]!r} vs {w[d[0]]!r}" for a, w, d in bad])
 
-    # G8 ID2 follows the rule
-    def expected_id2(h):
-        style = toks(h["style_fn"])
-        slope_words = {"oblique", "slanted", "slant", "backslanted", "backslant", "inclined", "cursive", "kursiv"}
-        angle_counts = abs(f(h["italic_angle"])) >= ITALIC_ANGLE_FLOOR and (not style or bool(set(style) & slope_words))
-        it = "italic" in style or angle_counts
-        bold = "bold" in style or (not style and (int(f(h["fs_selection"])) & 0x20 or int(f(h["mac_style"])) & 1))
-        if not style and int(f(h["fs_selection"])) & 1 or (not style and int(f(h["mac_style"])) & 2):
-            it = True
-        return "Bold Italic" if bold and it else "Bold" if bold else "Italic" if it else "Regular"
-    bad = [(h, r) for h, r in rows if r["id2"] != expected_id2(h)]
-    gate("G8", "ID2 follows the rule (name wins; the angle counts only for an empty or slope-word style)", bad, len(rows),
-         [f"{h['stem']}: style {h['style_fn']!r} angle {h['italic_angle']} -> ID2 {r['id2']!r}, rule says {expected_id2(h)!r}" for h, r in bad])
+    # G8 Bold follows the filename. Italic comes from comparing the fonts, so pipeline.py checks it: both tools must agree.
+    named = [(h, r) for h, r in static if has_weight_word(h["style_fn"])]
+    bad = [(h, r) for h, r in named if ("Bold" in r["id2"]) != ("bold" in toks(h["style_fn"]))]
+    gate("G8", "ID2 says Bold exactly when the filename's style has the word Bold", bad, len(named),
+         [f"{h['stem']}: style {h['style_fn']!r} -> ID2 {r['id2']!r}" for h, r in bad])
     bad = [(h, r) for h, r in rows if r["id2"] not in RIBBI]
     gate("G8b", "ID2 is one of Regular, Italic, Bold, Bold Italic", bad, len(rows), [f"{h['stem']}: {r['id2']!r}" for h, r in bad])
 

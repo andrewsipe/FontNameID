@@ -15,6 +15,8 @@ they are after stage 2 (it renames files, so the gates read the cleaned names).
 
     python bench/pipeline.py ROOT --harvest bench/_data/harvest_sample.csv [--limit N] [--out bench/_data/pipe_intake]
 
+Exits 1 when stage 5 or 6 changes a name, flag or angle that an earlier tool had just set.
+
 Originals are never touched; nothing is committed (bench/_data is gitignored).
 """
 
@@ -226,7 +228,7 @@ def main() -> int:
     text = "\n".join(report)
     (args.out / "pipeline_report.txt").write_text(text + "\n", encoding="utf-8")
     print(text)
-    return 0
+    return 1 if f_counts or n_counts else 0
 
 
 if __name__ == "__main__":

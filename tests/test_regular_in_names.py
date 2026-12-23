@@ -25,7 +25,7 @@ def _record(font: Path, nid: int) -> str | None:
 
 
 def _flag_style(font: Path, *, italic: bool, bold: bool) -> None:
-    """Set the flags ID2 is read from: fsSelection, macStyle, italic angle and weight class."""
+    """Set the flags the font would really have. ID2 is not read from them."""
     f = TTFont(font, recalcTimestamp=False)
     sel = f["OS/2"].fsSelection & ~0x61  # clear italic, bold and regular bits
     if italic:
@@ -71,7 +71,7 @@ def _names(font: Path) -> None:
     ],
 )
 def test_names_for_the_house_family(tmp_path, stem, italic, bold, id1, id2, id4, id17):
-    font = _build_font(tmp_path / f"{stem}.ttf")
+    font = _build_font(tmp_path / f"{stem}.ttf", angle=-10 if italic else 0)
     _flag_style(font, italic=italic, bold=bold)
     _names(font)
     assert (_record(font, 1), _record(font, 2), _record(font, 4), _record(font, 17)) == (id1, id2, id4, id17)

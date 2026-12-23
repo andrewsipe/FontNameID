@@ -101,10 +101,10 @@ def test_the_family_help_names_exactly_what_is_left_out():
     assert "Regular, Italic and Bold are left out" in text
 
 
-def test_the_style_help_gives_the_real_order():
+def test_the_style_help_says_what_decides():
     text = " ".join(_help("2").split())
     assert "font metrics" not in text
-    assert "filename style" in text and "italic angle" in text
+    assert "Bold comes from the style name" in text and "upright of its family" in text
 
 
 # ---- B and C: the standard words everywhere --------------------------------------------------------------

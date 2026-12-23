@@ -24,6 +24,10 @@ def _italic_variable(path: Path) -> Path:
     f["OS/2"].fsSelection = (f["OS/2"].fsSelection & ~0x40) | 0x01  # italic, not regular
     f["head"].macStyle |= 2
     f["name"].setName("Italic", 2, 3, 1, 0x409)
+    for glyph in f["glyf"].glyphs.values():  # letters that really lean
+        glyph.expand(f["glyf"])
+        if glyph.numberOfContours > 0:
+            glyph.coordinates.transform(((1, 0), (0.2, 1)))
     f.save(path)
     return path
 

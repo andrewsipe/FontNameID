@@ -3,7 +3,7 @@
 Font NameID 2 Replacer Script
 
 Replaces the nameID="2" (Font Subfamily) record in font files.
-Analyzes font metrics to determine subfamily automatically.
+The run's comparison and the word Bold decide it (FontCore DECISIONS.md, "Policy: Regular, Italic and Bold").
 Only allows: Regular, Italic, Bold, Bold Italic
 Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
@@ -19,11 +19,10 @@ from fontTools.ttLib.tables._n_a_m_e import NameRecord
 # ruff: noqa: E402
 
 import FontCore.core_console_styles as cs
-from FontCore.core_filename_parts_parser import parse_filename
-from FontCore.core_name_policies import decide_ribbi
 from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
+    short_style_name,
     show_parsing,
     show_saved,
     show_info,
@@ -53,84 +52,8 @@ from fontnameid.nameid_common import (
 VALID_SUBFAMILIES = {"Regular", "Italic", "Bold", "Bold Italic"}
 
 
-def print_metrics(metrics, detected_subfamily, override_subfamily=None):
-    """Print font metrics analysis with highlighting"""
-    if metrics is None:
-        # String override case - skip metrics analysis
-        cs.emit(
-            f"  [blue]Using string override:[/blue] {detected_subfamily}",
-            console=console,
-        )
-        return
-
-    show_info("Font metrics analysis:", False, console)
-    italic_color = "green" if metrics["is_italic"] else "dim"
-    bold_color = "green" if metrics["is_bold"] else "dim"
-    cs.emit(
-        f"{cs.INDENT}Italic: [{italic_color}]{metrics['is_italic']}[/{italic_color}]",
-        console=console,
-    )
-    cs.emit(
-        f"{cs.INDENT}Bold: [{bold_color}]{metrics['is_bold']}[/{bold_color}]",
-        console=console,
-    )
-    cs.emit(
-        f"{cs.INDENT}Detected subfamily: [dim]{detected_subfamily}[/dim]",
-        console=console,
-    )
-    if override_subfamily:
-        cs.emit(
-            f"{cs.INDENT}Using override: [bold]{override_subfamily}[/bold]",
-            console=console,
-        )
-
-
-def style_signal(filepath, *, font=None, use_filename_style=False):
-    """The style text ID2 reads its name check from.
-
-    With -fp it is the filename's style (the filename is the source of truth); otherwise the font's own
-    nameID 17. Empty when neither says anything, in which case the flags decide.
-    """
-    if use_filename_style:
-        try:
-            return parse_filename(filepath).subfamily or ""
-        except Exception:
-            return ""
-    try:
-        if font is not None and "name" in font:
-            rec = font["name"].getName(17, 3, 1, 0x409)
-            return rec.toUnicode().strip() if rec else ""
-    except Exception:
-        return ""
-    return ""
-
-
-def get_font_metrics_binary(font, style_text=None):
-    """Decide bold/italic for a binary font: name, then flags, then italic angle (decide_ribbi)."""
-    os2_table = font["OS/2"] if "OS/2" in font else None
-    head_table = font["head"] if "head" in font else None
-    post_table = font["post"] if "post" in font else None
-
-    fs_selection = getattr(os2_table, "fsSelection", 0) if os2_table else 0
-    mac_style = getattr(head_table, "macStyle", 0) if head_table else 0
-    italic_angle = getattr(post_table, "italicAngle", None) if post_table else None
-
-    decision = decide_ribbi(
-        style_text, fs_selection=fs_selection, mac_style=mac_style, italic_angle=italic_angle
-    )
-    return {"is_italic": decision.italic, "is_bold": decision.bold, "notes": list(decision.notes)}
-
-
-def determine_subfamily(metrics):
-    """Determine subfamily based on font metrics"""
-    if metrics["is_bold"] and metrics["is_italic"]:
-        return "Bold Italic"
-    elif metrics["is_bold"]:
-        return "Bold"
-    elif metrics["is_italic"]:
-        return "Italic"
-    else:
-        return "Regular"
+# (nameID 1, nameID 2) -> the fonts of this run that have both, to list the ones that share a place
+_PLACES: dict = {}
 
 
 def compute_ribbi_flags(subfamily: str) -> tuple[int, int]:
@@ -164,7 +87,6 @@ def process_binary_font(
     string_override=None,
     dry_run=False,
     empty_fields_only=False,
-    use_filename_style=False,
 ):
     """Process binary font files (TTF, OTF, WOFF, WOFF2)"""
     try:
@@ -177,26 +99,17 @@ def process_binary_font(
         if string_override:
             subfamily = string_override
         else:
-            # Get font metrics and determine subfamily
-            metrics = get_font_metrics_binary(
-                font,
-                style_signal(filepath, font=font, use_filename_style=use_filename_style),
-            )
-            detected_subfamily = determine_subfamily(metrics)
-            if is_vf and not subfamily_override:
-                # A variable font's slope comes from its tables, not its filename (DECISIONS.md, Area 5)
-                from FontCore.core_nameid_replacer_base import variable_id2_subfamily
-
-                detected_subfamily = variable_id2_subfamily(font, filepath, detected_subfamily)
-            # Use override if provided, otherwise use detected subfamily
-            subfamily = subfamily_override if subfamily_override else detected_subfamily
-            print_metrics(metrics, detected_subfamily, subfamily)
+            # The same decision FontFixer makes (FontCore DECISIONS.md, "Policy: Regular, Italic and Bold")
+            subfamily = subfamily_override or short_style_name(font, filepath)
 
         if "name" not in font:
             show_warning(filepath, "No name table found", dry_run, console)
             return False
 
         name_table = font["name"]
+        family = name_table.getName(1, 3, 1, 0x409)
+        if family and not dry_run:
+            _PLACES.setdefault((family.toUnicode(), subfamily), {})[Path(filepath).stem] = Path(filepath).name
 
         # Look for existing nameID=2 record with the specific platform/encoding
         found = False
@@ -324,7 +237,6 @@ def process_file(
     string_override=None,
     dry_run=False,
     empty_fields_only=False,
-    use_filename_style=False,
 ):
     """Process a single font file"""
     ext = Path(filepath).suffix.lower()
@@ -341,7 +253,6 @@ def process_file(
         string_override,
         dry_run,
         empty_fields_only,
-        use_filename_style,
     )
 
 
@@ -354,9 +265,20 @@ def process_file_wrapper(filepath, args, dry_run=False, stats=None):
         args.string,
         dry_run,
         getattr(args, "empty_fields_only", False),
-        # -fp is True standalone and a string (possibly "") when batch passes it: only None/False mean off
-        getattr(args, "filename_parser", None) not in (None, False),
     )
+
+
+def _list_shared_places() -> None:
+    """Two fonts with one short family and style name hide each other in some apps. Listed, never changed."""
+    shared = {place: sorted(files.values()) for place, files in _PLACES.items() if len(files) > 1}
+    if not shared:
+        return
+    cs.StatusIndicator("warning").add_message(
+        f"{cs.fmt_count(len(shared))} group(s) of fonts to check. The fonts in a group have the same family name (nameID 1) and style "
+        "name (nameID 2), so some apps show only one of them:"
+    ).emit(console)
+    for (family, subfamily), files in sorted(shared.items()):
+        cs.emit(f"  {family}, {subfamily}: {', '.join(files)}", console=console)
 
 
 def process_files(file_paths, script_args, batch_context=False):
@@ -379,12 +301,13 @@ def process_files(file_paths, script_args, batch_context=False):
     elif script_args.subfamily:
         operations.append(f"Set the style name (nameID 2) to: {script_args.subfamily}")
     else:
-        operations.append("Set the style name (nameID 2) from: the filename style, then the font's flags, then its italic angle")
+        operations.append("Set the style name (nameID 2): Bold from the style name, Italic by comparing each font with the upright of its family")
 
     if getattr(script_args, "empty_fields_only", False):
         operations.append("Only fill the blank style name record (--empty-fields-only)")
 
     # Use the base module workflow
+    _PLACES.clear()
     result = run_workflow(
         file_paths=file_paths,
         script_args=script_args,
@@ -395,6 +318,8 @@ def process_files(file_paths, script_args, batch_context=False):
         operations=operations,
         batch_context=batch_context,
     )
+
+    _list_shared_places()
 
     # Return appropriate format based on context
 
@@ -435,7 +360,7 @@ def main():
         "-sf",
         "--subfamily",
         choices=list(VALID_SUBFAMILIES),
-        help="style name to write (choices: %(choices)s). If you don't give one, it comes from the filename style (the word Bold, or a slope word such as Italic or Oblique), then the font's flags, then its italic angle",
+        help="style name to write (choices: %(choices)s). If you don't give one, Bold comes from the style name, and Italic from comparing each font with the upright of its family",
     )
 
     parser.add_argument(
@@ -464,7 +389,7 @@ def main():
         "-fp",
         "--filename-parser",
         action="store_true",
-        help="use each filename's style (the word Bold, or a slope word such as Italic or Oblique) when deciding",
+        help="not needed here: the filename's style is always read",
     )
 
     parser.add_argument(

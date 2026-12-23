@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **ID2 (style):** Italic comes from comparing each font with the upright of its family, the same decision FontFixer makes. Before, the slope word in the name decided, so the two tools could keep changing the same font back and forth. With no upright in the run, a font is Italic when it's named Italic and its letters lean 3 degrees or more.
+- **ID2 (style):** Bold comes only from the word Bold in the style. The flags and the italic angle stored in the font no longer decide anything.
+- **ID2 (style):** the filename's style is always read, so `-fp` isn't needed for ID 2.
+- **ID1 (family):** the word Italic stays when ID2 doesn't say Italic. Otherwise the font would have the same names as its upright.
+- A batch compares the fonts once, before it writes anything.
+
+### Added
+- ID2 lists the fonts that end up with the same family name and style name.
+
 ## [0.15.2] - 2026-12-22
 
 FontCore 0.24.0 vendored (see `FontCore/VENDOR.md`).

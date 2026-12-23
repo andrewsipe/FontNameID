@@ -137,8 +137,8 @@ def _win_name(font: TTFont, name_id: int) -> str | None:
         return None
 
 
-def expected_names_from_fp(filepath: str, *, is_vf: bool) -> dict[int, str]:
-    """Expected ID1/4/17 under the Names -fp policies (no Italic injection)."""
+def expected_names_from_fp(filepath: str, *, is_vf: bool, italic: bool = True) -> dict[int, str]:
+    """Expected ID1/4/17 under the Names -fp policies (no Italic injection). ``italic``: nameID 2 says Italic, so ID1 leaves it out."""
     if is_vf:
         slots = resolve_variable_slots_for_replacer(filepath)
         if slots is not None:
@@ -153,7 +153,7 @@ def expected_names_from_fp(filepath: str, *, is_vf: bool) -> dict[int, str]:
     subfamily = parsed.subfamily or None
     # Mirror the replacers' -fp policies: ID1 drops only Regular, Italic and Bold; ID4 and ID17 carry a weight.
     return {
-        1: build_id1(family, None, subfamily, None),
+        1: build_id1(family, None, subfamily, None, italic=italic),
         4: build_id4(family, None, subfamily, None),
         17: build_id17(None, subfamily, None),
     }
@@ -247,7 +247,7 @@ def audit_file(
         id17 = _win_name(font, 17) or ""
         live = {1: id1, 4: id4, 17: id17}
 
-        expected = expected_names_from_fp(filepath, is_vf=is_vf)
+        expected = expected_names_from_fp(filepath, is_vf=is_vf, italic="italic" in (_win_name(font, 2) or "").lower())
         expected17 = expected.get(17, "")
 
         if patterns:

@@ -512,6 +512,7 @@ def clean_variable_family_name(family: str) -> str:
 
 
 _SLOPE_DECISIONS: dict = {}
+_BATCH_SLOPES: tuple = ([], ({}, 0, 0))  # (fonts, their decisions)
 
 
 def set_slope_decisions(decisions: Optional[dict]) -> None:
@@ -535,7 +536,7 @@ def resolve_run_slope_decisions(font_files: list) -> tuple[dict, int, int]:
 
         from FontCore.core_slope_resolver import clear_decisions, gather_evidence, resolve_slopes
 
-        paths = [str(p) for p in font_files if str(p).lower().endswith((".ttf", ".otf"))]
+        paths = [str(p) for p in font_files if str(p).lower().endswith((".ttf", ".otf", ".woff", ".woff2"))]
         if not paths:
             return {}, 0, 0
         if len(paths) > 64:
@@ -557,24 +558,26 @@ def variable_house_stem(filepath: str) -> Optional[str]:
     return format_variable_filename(slots) if slots is not None else None
 
 
-def variable_id2_subfamily(font, filepath: str, detected: str) -> str:
-    """ID2 for a variable font: Regular or Italic from the tables' slope decision (Bold kept from ``detected``).
+def short_style_name(font, filepath: str) -> str:
+    """ID2: Regular, Italic, Bold or Bold Italic (DECISIONS.md, "Policy: Regular, Italic and Bold").
 
-    The filename is not evidence for a variable font: an italic variable font named ``Probe-Variable`` is still Italic.
-    A static font, and a variable font with no free axes, keep ``detected``.
-    """
+    The run's comparison decides Italic. When it left the font for a person, a variable font follows its tables and a static
+    font keeps the setting it has."""
+    from FontCore.core_slope_resolver import is_bold
     from FontCore.core_variable_traits import analyze_variable_traits
 
     traits = analyze_variable_traits(font, filename=Path(filepath).name)
-    if not traits.is_variable or traits.no_free_axes:
-        return detected
-    italic = traits.slope == "italic"
+    variable = traits.is_variable and not traits.no_free_axes
     decided = slope_decision_for(filepath)
-    if decided in ("italic", "upright") and traits.slope != "free":
-        italic = decided == "italic"  # the family-wide decision outranks flags and names that have gone stale
-    if "bold" in (detected or "").lower():
-        return "Bold Italic" if italic else "Bold"
-    return "Italic" if italic else "Regular"
+    if variable and traits.slope == "free":
+        italic = False
+    elif decided:
+        italic = decided == "italic"
+    elif variable:
+        italic = traits.slope == "italic"
+    else:
+        italic = bool("OS/2" in font and font["OS/2"].fsSelection & 0x01)
+    return ("Bold Italic" if italic else "Bold") if is_bold(font, filepath) else "Italic" if italic else "Regular"
 
 
 def resolve_variable_slots_for_replacer(filepath: str):
@@ -642,8 +645,12 @@ def run_workflow(
         stats.errors = 1
         return {"exit_code": 1, **stats.to_dict()}
 
-    # One Upright/Italic decision for the whole run, made before any name is written
-    decided, pairs_matched, left_alone = resolve_run_slope_decisions(font_files)
+    # One Upright/Italic decision for the whole run, made before any name is written. A batch writes one ID after another, so its
+    # later IDs keep the first decision: the names it wrote in between are not new evidence.
+    global _BATCH_SLOPES
+    if not batch_context or _BATCH_SLOPES[0] != font_files:
+        _BATCH_SLOPES = (list(font_files), resolve_run_slope_decisions(font_files))
+    decided, pairs_matched, left_alone = _BATCH_SLOPES[1]
     set_slope_decisions(decided)
 
     # Display header

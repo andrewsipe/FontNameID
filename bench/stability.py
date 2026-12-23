@@ -16,7 +16,6 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from FontCore.core_name_policies import ITALIC_ANGLE_FLOOR  # noqa: E402
 
 
 def toks(t):
@@ -78,7 +77,6 @@ def main(harvest_csv, results_csv):
         if h["id2"] == r["id2"]:
             continue
         name_it = "italic" in toks(h["style_fn"])
-        slanted = abs(num(h["italic_angle"])) >= ITALIC_ANGLE_FLOOR
         italic_gain = "Italic" in r["id2"] and "Italic" not in h["id2"]
         italic_loss = "Italic" in h["id2"] and "Italic" not in r["id2"]
         bold_change = ("Bold" in h["id2"]) != ("Bold" in r["id2"])

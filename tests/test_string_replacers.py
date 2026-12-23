@@ -8,6 +8,7 @@ be refused (that guard keeps, say, a designer name out of the manufacturer slot)
 
 from __future__ import annotations
 
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -34,25 +35,27 @@ IDS = sorted(SPECS)
 
 
 def _build_font(
-    path: Path, existing: dict[int, str] | None = None, mac: dict[int, str] | None = None
+    path: Path, existing: dict[int, str] | None = None, mac: dict[int, str] | None = None, angle: float = 0.0
 ) -> Path:
+    """``angle`` is an italic angle the letters really have: negative leans right."""
     fb = FontBuilder(1000, isTTF=True)
-    order = [".notdef", "H"]
+    order = [".notdef", "H", "I", "E", "L", "l"]
     fb.setupGlyphOrder(order)
-    fb.setupCharacterMap({72: "H"})
+    fb.setupCharacterMap({ord(g): g for g in order[1:]})
+    shift = round(-700 * math.tan(math.radians(angle)))
     pen = TTGlyphPen(None)
     pen.moveTo((50, 0))
-    pen.lineTo((50, 700))
-    pen.lineTo((450, 700))
+    pen.lineTo((50 + shift, 700))
+    pen.lineTo((450 + shift, 700))
     pen.lineTo((450, 0))
     pen.closePath()
     glyph = pen.glyph()
-    fb.setupGlyf({".notdef": glyph, "H": glyph})
+    fb.setupGlyf({g: glyph for g in order})
     fb.setupHorizontalMetrics({g: (500, 50) for g in order})
     fb.setupHorizontalHeader(ascent=900, descent=-250)
     fb.setupNameTable({"familyName": "Probe", "styleName": "Regular"})
     fb.setupOS2()
-    fb.setupPost()
+    fb.setupPost(italicAngle=angle)
     fb.font["head"].modified = OLD_MODIFIED
     fb.font["head"].created = OLD_MODIFIED
     for name_id, text in (existing or {}).items():

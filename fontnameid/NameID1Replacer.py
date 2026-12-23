@@ -33,6 +33,7 @@ from FontCore.core_ttx_table_io import (
 from FontCore.core_file_collector import BINARY_EXTENSIONS
 from FontCore.core_nameid_replacer_base import (
     run_workflow,
+    short_style_name,
     no_style_skip_reason,
     show_parsing,
     show_saved,
@@ -78,6 +79,14 @@ def _derive_family_style_from_fp(filepath: str, fp_arg: str | None):
         return (parsed.family or None, parsed.subfamily or None)
     except Exception:
         return None, None
+
+
+def _short_name_says_italic(filepath) -> bool:
+    try:
+        with TTFont(filepath, lazy=True, recalcTimestamp=False) as font:
+            return "Italic" in short_style_name(font, filepath)
+    except Exception:
+        return True  # unreadable: process_file reports it
 
 
 def construct_family_name(family, modifier, style, slope):
@@ -366,8 +375,10 @@ def process_files(file_paths, script_args, batch_context=False):
         # Apply name policies for ID1 (same as original version)
         if not args.string:
             # ID1 policy: drop only the exact words Regular, Italic and Bold from the style (and the
-            # slope flag); every other word, including Oblique, Cursive and Backslanted, stays.
-            norm_style = id1_style(" ".join(p for p in (use_style, args.slope) if p))
+            # slope flag); every other word, including Oblique, Cursive and Backslanted, stays. Italic stays too when
+            # nameID 2 won't say it.
+            words = " ".join(p for p in (use_style, args.slope) if p)
+            norm_style = id1_style(words, italic="italic" not in words.lower().split() or _short_name_says_italic(filepath))
             norm_slope = None
 
             # Use normalized values
@@ -481,7 +492,7 @@ def main():
         "-s",
         "--style",
         default=None,
-        help="style words after the family, for example Light (Regular, Italic and Bold are left out of the family name)",
+        help="style words after the family, for example Light (Regular, Italic and Bold are left out of the family name. Italic stays when the font isn't an Italic)",
     )
 
     parser.add_argument(
