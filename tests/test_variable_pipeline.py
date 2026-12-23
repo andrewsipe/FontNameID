@@ -57,6 +57,23 @@ def test_id6_and_id3_carry_the_house_stem_not_the_current_filename(tmp_path):
     assert (_record(font, 3) or "").endswith(";Probe-VariableItalic")
 
 
+def test_upright_and_italic_files_get_different_instance_name_prefixes(tmp_path):
+    italic = _italic_variable(tmp_path / "AB_Probe-VariableItalic.ttf")
+    f = TTFont(italic, recalcTimestamp=False)
+    f["name"].setName("OldProbeVF", 25, 3, 1, 0x409)
+    f["name"].setName("OldProbeVF", 25, 1, 0, 0)
+    f.save(italic)
+    upright = tmp_path / "AB_Probe-VariableUpright.ttf"
+    _make_variable(upright)
+    for font in (italic, upright):
+        _batch(font, "6")
+    assert [_record(font, 25) for font in (italic, upright)] == ["ABProbeVariableItalic", "ABProbeVariableUpright"]
+    assert sum(r.nameID == 25 for r in TTFont(italic)["name"].names) == 1
+    before = italic.read_bytes()
+    _batch(italic, "6")
+    assert italic.read_bytes() == before
+
+
 def test_no_static_weight_note_for_a_variable_font(tmp_path):
     font = _italic_variable(tmp_path / "Probe-VariableCut.ttf")
     out = _batch(font, "1,4,16,17")

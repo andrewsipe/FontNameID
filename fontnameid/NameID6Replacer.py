@@ -8,6 +8,7 @@ Supports TTF, OTF, WOFF and WOFF2.
 Can process single files, multiple files, or entire directories.
 """
 
+import re
 import sys
 import argparse
 from pathlib import Path
@@ -155,6 +156,20 @@ def process_binary_font(
             file_changed = True
             show_created(6, filepath, new_name, dry_run, console)
 
+        # Apps build a variable font's instance names from this prefix. Without one they use nameID 16, which upright and
+        # italic files share.
+        if is_variable_font_binary(font):
+            prefix = re.sub(r"[^A-Za-z0-9]", "", name_table.getName(6, 3, 1, 0x409).toUnicode())
+            old_prefixes = [r.toUnicode() for r in name_table.names if r.nameID == 25]
+            if set(old_prefixes) != {prefix} and not (empty_fields_only and any(old_prefixes)):
+                name_table.removeNames(nameID=25)
+                name_table.setName(prefix, 25, 3, 1, 0x409)
+                file_changed = True
+                if old_prefixes:
+                    show_updated(25, filepath, old_prefixes[0], prefix, dry_run, console)
+                else:
+                    show_created(25, filepath, prefix, dry_run, console)
+
         # Only save if changes were made
         if file_changed:
             if not dry_run:
@@ -239,6 +254,8 @@ def process_files(file_paths, script_args, batch_context=False):
             operations.append(
                 "Set the PostScript name (nameID 6) from: the filename"
             )
+
+    operations.append("Give variable fonts a matching prefix for instance names (nameID 25)")
 
     if getattr(script_args, "empty_fields_only", False):
         operations.append("Only fill the blank PostScript name record (--empty-fields-only)")
