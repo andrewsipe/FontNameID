@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.16.0] - 2026-12-23
+
+FontCore 0.27.0 vendored (see `FontCore/VENDOR.md`).
 
 ### Changed
 - **ID2 (style):** Italic comes from comparing each font with the upright of its family, the same decision FontFixer makes. Before, the slope word in the name decided, so the two tools could keep changing the same font back and forth. With no upright in the run, a font is Italic when it's named Italic and its letters lean 3 degrees or more.

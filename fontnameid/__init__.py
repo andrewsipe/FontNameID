@@ -1,3 +1,3 @@
 """FontNameID: replace, audit and batch-edit OpenType name-table records."""
 
-__version__ = "0.15.2"
+__version__ = "0.16.0"
